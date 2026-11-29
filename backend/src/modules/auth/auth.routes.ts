@@ -1,9 +1,14 @@
-import { Router } from "express";
-import * as authController from "./auth.controller.js";
+import { Router, type RequestHandler } from "express";
+import { createAuthRateLimiters } from "../../middleware/rateLimiter.js";
 
-const router = Router();
+export function createAuthRouter(
+  handlers: { register: RequestHandler; login: RequestHandler },
+  limiters = createAuthRateLimiters()
+) {
+  const router = Router();
 
-router.post("/register", authController.register);
-router.post("/login", authController.login);
+  router.post("/register", limiters.registration, handlers.register);
+  router.post("/login", limiters.login, handlers.login);
 
-export default router;
+  return router;
+}

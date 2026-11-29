@@ -1,0 +1,45 @@
+import { rateLimit, type Options } from "express-rate-limit";
+
+const MINUTE_MS = 60_000;
+
+type LimiterOverrides = Partial<Pick<Options, "windowMs" | "store">>;
+
+// MemoryStore counters reset on restart and are local to each backend instance.
+// IP limits alone cannot fully address distributed or account-targeted abuse.
+// Review trusted proxy configuration and shared storage before production deployment.
+export function createAuthRateLimiters(
+  overrides: {
+    registration?: LimiterOverrides;
+    login?: LimiterOverrides;
+  } = {}
+) {
+  const commonOptions = {
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skipSuccessfulRequests: false,
+    skipFailedRequests: false,
+  } as const;
+
+  return {
+    registration: rateLimit({
+      ...commonOptions,
+      windowMs: 60 * MINUTE_MS,
+      limit: 5,
+      message: {
+        success: false,
+        message: "Too many registration attempts. Please try again later.",
+      },
+      ...overrides.registration,
+    }),
+    login: rateLimit({
+      ...commonOptions,
+      windowMs: 15 * MINUTE_MS,
+      limit: 10,
+      message: {
+        success: false,
+        message: "Too many login attempts. Please try again later.",
+      },
+      ...overrides.login,
+    }),
+  };
+}
