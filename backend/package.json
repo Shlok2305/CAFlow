@@ -7,8 +7,12 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "node --import tsx --test test/auth-rate-limit.test.ts",
-    "postinstall": "prisma skills sync || exit 0"
+    "test": "npm run test:unit && npm run test:integration",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "prebuild": "npm run prisma:generate",
+    "test:unit": "node --import tsx --test test/auth-rate-limit.test.ts test/errors.test.ts",
+    "test:integration": "node --import tsx --test test/integration.test.ts"
   },
   "keywords": [],
   "author": "",

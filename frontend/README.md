@@ -1,61 +1,26 @@
-# CAFlow - Frontend
+# CAFlow frontend
 
-The frontend client for **CAFlow**, a full-stack financial management web application for small retail businesses.
+The Next.js App Router homepage shows the status of the Express API. It uses a shared Axios client and system fonts. Tailwind CSS 4 runs through PostCSS in both Turbopack development and Webpack production builds.
 
-Built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
+## Local setup
 
----
+Use Node.js 24. Run these commands from the frontend directory in PowerShell. Copy the environment template on first setup and set NEXT_PUBLIC_API_URL to the public API base URL before building. Its local default is http://localhost:5000/api/v1.
 
-## 1. Environment Variables
-
-Create a `.env.local` file in this directory based on `.env.example`:
-
-```bash
-# Frontend API endpoint pointing to CAFlow backend
-NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1
-```
-
-> **Note:** Never commit `.env.local` or real credentials to version control.
-
-### Associated Backend Environment Variables (`backend/.env`)
-
-For reference, the backend server requires:
-- `DATABASE_URL`: PostgreSQL connection string (e.g. `postgresql://user:password@localhost:5432/caflow?schema=public`)
-- `PORT`: Server port (default: `5000`)
-- `FRONTEND_URL`: Allowed CORS origin (default: `http://localhost:3000`)
-
----
-
-## 2. Getting Started
-
-### Prerequisites
-- Node.js (v20+ recommended)
-- Running CAFlow Express backend on port `5000`
-
-### Installation
-```bash
-npm install
-```
-
-### Development Server
-```bash
+```powershell
+npm ci
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser to view the application and live backend health-check status.
+Open http://localhost:3000 with the backend running. See the [backend setup](../backend/README.md) for database and API configuration.
 
-### Production Build
-```bash
-npm run build
-```
+## Production checks
 
-### Production Run
-```bash
-npm run start
-```
-
-### Type Checking & Linting
-```bash
-npx tsc --noEmit
+```powershell
+npx --no-install tsc --noEmit
 npm run lint
+npm run build
+npm start
 ```
+
+The homepage should center the status panel throughout the viewport and show the backend health message.

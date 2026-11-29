@@ -1,0 +1,20 @@
+# Milestones
+
+| Milestone | Scope | State |
+|---|---|---|
+| CAF-001 | Foundation audit | Completed with findings |
+| CAF-002 | Registration and login rate limiting | Implemented and checkpointed |
+| CAF-003 | Foundation fixes, auth hardening and integration tests | In review |
+| CAF-004 | Authentication middleware, session lifecycle, logout and security | Planned |
+| CAF-005 | Frontend registration, login and protected pages | Planned |
+| CAF-006 | Business onboarding, switching and role-based access | Planned |
+| CAF-007 | Dashboard layout and shared UI | Planned |
+| CAF-008 | Product catalogue and variants | Planned |
+| CAF-009 | Inventory | Planned |
+| CAF-010 | Customers and suppliers | Planned |
+| CAF-011 | Purchases, sales and invoices | Planned |
+| CAF-012 | Payments and expenses | Planned |
+| CAF-013 | Financial analytics | Planned |
+| CAF-014 | GST and compliance assistance | Planned |
+| CAF-015 | Read-only AI assistant | Planned |
+| CAF-016 | Production readiness and deployment | Planned |

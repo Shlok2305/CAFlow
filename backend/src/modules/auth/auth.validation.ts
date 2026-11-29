@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+const fitsBcrypt = (password: string) => Buffer.byteLength(password, "utf8") <= 72;
+const passwordLimitMessage = "Password must not exceed 72 UTF-8 bytes";
+
 export const registerSchema = z.object({
   name: z
     .string({ message: "Name is required" })
@@ -15,7 +18,7 @@ export const registerSchema = z.object({
   password: z
     .string({ message: "Password is required" })
     .min(8, "Password must be at least 8 characters long")
-    .max(100, "Password must not exceed 100 characters")
+    .refine(fitsBcrypt, passwordLimitMessage)
     .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
     .regex(/[a-z]/, "Password must contain at least one lowercase letter")
     .regex(/[0-9]/, "Password must contain at least one number"),
@@ -32,7 +35,8 @@ export const loginSchema = z.object({
     .max(255, "Email must not exceed 255 characters"),
   password: z
     .string({ message: "Password is required" })
-    .min(1, "Password is required"),
+    .min(1, "Password is required")
+    .refine(fitsBcrypt, "Password exceeds 72 UTF-8 bytes. Contact support for account recovery."),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import prisma from "../../lib/prisma.js";
@@ -6,6 +7,7 @@ import { AppError } from "../../middleware/errorHandler.js";
 import type { RegisterInput, LoginInput } from "./auth.validation.js";
 
 const SALT_ROUNDS = 10;
+const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString("hex"), SALT_ROUNDS);
 const JWT_EXPIRES_IN = "1h";
 
 const getJwtSecret = (): string => {
@@ -83,14 +85,8 @@ export const loginUser = async (input: LoginInput): Promise<LoginResult> => {
     where: { email },
   });
 
-  if (!user) {
-    throw new AppError("Invalid email or password", 401);
-  }
-
-  // 2. Verify password with bcrypt
-  const isPasswordValid = await bcrypt.compare(password, user.password);
-
-  if (!isPasswordValid) {
+  const isPasswordValid = await bcrypt.compare(password, user?.password ?? dummyPasswordHash);
+  if (!user || !isPasswordValid) {
     throw new AppError("Invalid email or password", 401);
   }
 
