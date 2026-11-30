@@ -80,3 +80,11 @@ Owners and admins manage both contact types and both document types. Employees m
 The tenant's `GET /expenses` search and date range return paginated records and a filtered active total. `GET /expenses/summary` supplies the dashboard total. Both routes sit under `/api/v1/businesses/:businessId` and permit owners, admins and accountants. Owners and admins also create via `POST /expenses`, edit via `PATCH /expenses/:expenseId`, and cancel via `POST /expenses/:expenseId/cancel`.
 
 Amounts use positive two-decimal strings in the API and PostgreSQL Decimal in storage. Dates are calendar dates. The API sets the creator from the authenticated session. Cancellation preserves the row, prevents later edits, and excludes the amount from totals. Recorded payment methods describe expenses. Settlement and payment processing are pending.
+
+## Customer payments
+
+Under `/api/v1/businesses/:businessId`, `GET /sales/:id/payments` returns history, net paid, outstanding, and derived payment status. `POST /sales/:id/payments` records a positive Decimal amount against a posted invoice. Send a stable UUID `requestId` when retrying the same submission. The invoice-scoped uniqueness constraint and matching-payload check make retries idempotent. `POST /sales/:id/payments/:paymentId/cancel` retains the original receipt and excludes it from active totals.
+
+Payment writes lock the invoice row before checking the balance. Invoice cancellation acquires the same row lock and rejects invoices with active payments. Owners, admins and employees can record payments. Owners and admins can cancel them. Accountants can read the history and balances.
+
+`GET /customers/:id/balance` and `GET /customer-balances/summary` total posted invoices linked to customers, less active payments. Walk-in invoices support payments in their own invoice history. Supplier payments remain pending.

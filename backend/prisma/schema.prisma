@@ -31,6 +31,7 @@ model User {
   sessions       Session[]
   stockMovements StockMovement[]
   expenses       Expense[]
+  customerPayments CustomerPayment[]
 }
 
 model Business {
@@ -339,11 +340,42 @@ model SalesInvoice {
   business Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customer Customer?          @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: NoAction)
   items    SalesInvoiceItem[]
+  payments CustomerPayment[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
   @@index([businessId, status, date, id])
   @@index([businessId, customerId])
+}
+
+enum CustomerPaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  OTHER
+}
+
+model CustomerPayment {
+  id            String                @id @default(uuid())
+  businessId    String
+  invoiceId     String
+  requestId     String
+  amount        Decimal               @db.Decimal(18, 2)
+  date          DateTime              @db.Date
+  paymentMethod CustomerPaymentMethod
+  reference     String?
+  notes         String?
+  createdById   String?
+  createdAt     DateTime              @default(now())
+  cancelledAt   DateTime?
+
+  invoice   SalesInvoice @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Cascade)
+  createdBy User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, invoiceId, requestId])
+  @@index([businessId, invoiceId, cancelledAt])
+  @@index([createdById])
 }
 
 model SalesInvoiceItem {

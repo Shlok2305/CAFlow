@@ -14,7 +14,8 @@
 | CAF-010 | Customers and suppliers | Implemented and verified locally |
 | CAF-011 | Purchases, sales and invoices | Implemented and verified locally |
 | CAF-012A | Expense management | Implemented and verified locally |
-| CAF-012B | Payments | Pending |
+| CAF-012B-1 | Customer payments and outstanding balances | Implemented and verified locally |
+| CAF-012B-2 | Supplier payments | Pending |
 | CAF-013 | Financial analytics | Planned |
 | CAF-014 | GST and compliance assistance | Planned |
 | CAF-015 | Read-only AI assistant | Planned |

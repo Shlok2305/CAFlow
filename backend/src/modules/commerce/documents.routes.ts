@@ -102,6 +102,10 @@ async function transition(tx: DocumentTx, req: Request, kind: DocumentKind, acti
   const previous = await findDocument(tx, req, kind);
   if (previous.status === "CANCELLED") throw new AppError("Document is already cancelled", 409);
   await claimDocument(tx, req, kind, previous.status, { status: "CANCELLED", cancelledAt: new Date() });
+  // Check after claiming the invoice row. Payment writes hold the same lock.
+  if (kind === "sale" && await tx.customerPayment.findFirst({
+    where: { businessId, invoiceId: previous.id, cancelledAt: null }, select: { id: true },
+  })) throw new AppError("Cancel active customer payments before cancelling this invoice", 409);
   if (previous.status === "POSTED") await moveDocumentStock(tx, kind, "cancel", businessId, userId, previous);
   return findDocument(tx, req, kind);
 }
@@ -150,7 +154,10 @@ export function createDocumentsRouter() {
     for (const action of ["post", "cancel"] as const) {
       router.post(path + "/:recordId/" + action, ...(action === "post" ? write : cancel), async (req, res) => {
         documentAction.parse(req.body);
-        const data = await documentTransaction(() => prisma.$transaction(tx => transition(tx, req, kind, action)));
+        const data = await documentTransaction(() => prisma.$transaction(
+          tx => transition(tx, req, kind, action),
+          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }
+        ));
         res.json({ success: true, data: dateOnly(data) });
       });
     }
