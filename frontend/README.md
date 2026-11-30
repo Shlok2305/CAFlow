@@ -1,6 +1,6 @@
 # CAFlow frontend
 
-The Next.js App Router homepage shows the status of the Express API. It uses a shared Axios client and system fonts. Tailwind CSS 4 runs through PostCSS in both Turbopack development and Webpack production builds.
+The Next.js App Router serves the public landing page, registration and login forms, a protected dashboard, and API diagnostics at /status. It uses a shared Axios client and system fonts. Tailwind CSS 4 runs through PostCSS in both Turbopack development and Webpack production builds.
 
 ## Local setup
 
@@ -23,4 +23,8 @@ npm run build
 npm start
 ```
 
-The homepage should center the status panel throughout the viewport and show the backend health message.
+Open /register to create an account and /login to sign in. The dashboard verifies the HttpOnly cookie through GET /api/v1/auth/me on entry, on returning to the tab, and periodically while visible. A 401 sends the visitor to login. Connection failures show a retry action. Logout revokes the current session through the API. Credentials are never stored in browser storage.
+
+For development use the same hostname for the frontend and backend. Configure the exact frontend origin on the API for credentialed CORS and trusted-origin validation. Production requires HTTPS and a same-site deployment for the current cookie policy.
+
+Run npm run test:e2e with TEST_DATABASE_URL set privately to the dedicated local caflow_test database, local Chrome installed, both production builds available, and ports 3000 and 5000 free. The runner starts both services and removes its synthetic account afterward.

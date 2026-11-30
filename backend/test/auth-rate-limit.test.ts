@@ -49,6 +49,9 @@ async function createFixture(t: TestContext, registrationWindowMs?: number) {
     res.json({ success: true, message: "CAFlow backend is running!" });
   });
   app.use(authPath, createAuthRouter({
+    authenticate: (_req, _res, next) => next(),
+    me: (_req, res) => res.sendStatus(501),
+    logout: (_req, res) => res.sendStatus(501),
     register: (req, res) => {
       calls.register++;
       registerSchema.parse(req.body);
@@ -84,6 +87,7 @@ async function createFixture(t: TestContext, registrationWindowMs?: number) {
 async function post(address: string, route: "register" | "login", body: object, headers?: HeadersInit) {
   const requestHeaders = new Headers(headers);
   requestHeaders.set("Content-Type", "application/json");
+  requestHeaders.set("Origin", "http://localhost:3000");
   const response = await fetch(`${address}${authPath}/${route}`, {
     method: "POST",
     headers: requestHeaders,

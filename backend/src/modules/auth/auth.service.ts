@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
+import { issueSession } from "./session.js";
 import prisma from "../../lib/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../middleware/errorHandler.js";
@@ -8,15 +8,6 @@ import type { RegisterInput, LoginInput } from "./auth.validation.js";
 
 const SALT_ROUNDS = 10;
 const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString("hex"), SALT_ROUNDS);
-const JWT_EXPIRES_IN = "1h";
-
-const getJwtSecret = (): string => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.trim() === "") {
-    throw new Error("FATAL: JWT_SECRET environment variable is missing.");
-  }
-  return secret;
-};
 
 export interface SafeUser {
   id: string;
@@ -29,6 +20,7 @@ export type RegisteredUserResponse = SafeUser;
 
 export interface LoginResult {
   token: string;
+  expiresAt: Date;
   user: SafeUser;
 }
 
@@ -90,16 +82,9 @@ export const loginUser = async (input: LoginInput): Promise<LoginResult> => {
     throw new AppError("Invalid email or password", 401);
   }
 
-  // 3. Generate JWT with user's ID as sub
-  const jwtSecret = getJwtSecret();
-  const token = jwt.sign({ sub: user.id }, jwtSecret, {
-    expiresIn: JWT_EXPIRES_IN,
-    algorithm: "HS256",
-  });
-
-  // 4. Return token and safe user details
+  const session = await issueSession(user.id);
   return {
-    token,
+    ...session,
     user: {
       id: user.id,
       name: user.name,

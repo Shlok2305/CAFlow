@@ -10,3 +10,5 @@ CAFlow serves Indian RETAIL and CLOTHING businesses. Keep the Next.js 16, React 
 - Authorize business-scoped operations on the server against the user's membership and role for the selected business. A user may belong to multiple businesses.
 - Run backend npm run test:unit, npm run test:integration and npm run build for authentication changes. Verify frontend changes with typecheck, lint, build and a browser where rendering matters.
 - Inspect Git status before editing. Preserve existing user work. Review staged and unstaged diffs, new files, generated artifacts and secret handling before committing. Follow the task's commit and push instructions.
+
+- Keep session verification and revocation on the API. Use the shared credentialed Axios instance, exact trusted browser origins and the guarded local test database for browser write tests.

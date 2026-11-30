@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import { authenticate } from "./middleware/authenticate.js";
+import { frontendOrigin } from "./middleware/trustedOrigin.js";
 import prisma from "./lib/prisma.js";
 import * as authController from "./modules/auth/auth.controller.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
@@ -11,7 +13,7 @@ export function createApp() {
   // Middleware
   app.use(
     cors({
-      origin: process.env.FRONTEND_URL || "http://localhost:3000",
+      origin: frontendOrigin(),
       credentials: true,
     })
   );
@@ -45,7 +47,7 @@ export function createApp() {
   });
 
   // Authentication routes
-  app.use("/api/v1/auth", createAuthRouter(authController));
+  app.use("/api/v1/auth", createAuthRouter({ ...authController, authenticate }));
 
   // 404 handler for unmatched routes
   app.use(notFoundHandler);

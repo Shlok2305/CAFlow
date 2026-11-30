@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright-core";
+
+// Run against a freshly built frontend using its default localhost API URL.
+const backend = fileURLToPath(new URL("../../backend/", import.meta.url));
+const frontend = fileURLToPath(new URL("../", import.meta.url));
+const require = createRequire(new URL("../../backend/package.json", import.meta.url));
+const { Client } = require("pg");
+const configured = process.env.TEST_DATABASE_URL;
+assert.ok(configured, "Set TEST_DATABASE_URL to the local caflow_test database");
+const target = new URL(configured);
+assert.ok(["postgres:", "postgresql:"].includes(target.protocol)
+  && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
+  && target.pathname === "/caflow_test" && !target.hash
+  && [...target.searchParams].every(([k,v]) => k === "schema" && v === "public"),
+  "Unexpected browser test database");
+for (const key of Object.keys(process.env)) if (/^PG/i.test(key)) delete process.env[key];
+const db = new Client({ connectionString: target.href, connectionTimeoutMillis: 5000 });
+const email = `browser-${randomUUID()}@example.test`;
+const password = randomUUID() + "Aa1!";
+const name = "Browser Test";
+const origin = "http://localhost:3000";
+const children = [];
+let verified = false;
+let browser;
+async function launch(cwd, args, port, env, path) {
+  const url = "http://localhost:" + port + path;
+  if (await fetch(url).then(() => true, () => false)) throw Error("Test port occupied: " + port);
+  const child = spawn(process.execPath, args, { cwd, windowsHide: true, stdio: "ignore", env });
+  children.push(child);
+  for (let i=0; i<80; i++) {
+    assert.equal(child.exitCode, null, "Test service exited");
+    if (await fetch(url).then(r => r.ok, () => false)) return;
+    await delay(150);
+  }
+  throw Error("Test service unavailable: " + port);
+}
+try {
+  await db.connect();
+  const result = await db.query("SELECT current_database()='caflow_test' AND current_schema()='public' AND (inet_server_addr() <<= inet '127.0.0.0/8' OR inet_server_addr()=inet '::1') AS ok");
+  assert.equal(result.rows[0].ok,true);
+  verified = true;
+  await launch(backend, ["dist/server.js"], 5000, { ...process.env, DATABASE_URL:target.href,
+    JWT_SECRET:randomUUID()+randomUUID(), FRONTEND_URL:origin, PORT:"5000", NODE_ENV:"production" }, "/api/v1/health");
+  await launch(frontend, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","3000"], 3000, process.env, "/");
+  browser = await chromium.launch({ channel:"chrome", headless:true });
+  const page = await browser.newPage({viewport:{width:1280,height:850}});
+  const errors = [];
+  page.setDefaultTimeout(8000); page.on("pageerror", e => errors.push(e.name));
+  const consoleErrors = [];
+  page.on("console", msg => {
+    if (msg.type() === "error") consoleErrors.push(msg.text().match(/\b[45]\d\d\b/)?.[0] ?? "other");
+  });
+  const failures = [];
+  page.on("requestfailed", req => failures.push(new URL(req.url()).pathname));
+  const screenshots = fileURLToPath(new URL("../../out/caf005/",import.meta.url));
+  await mkdir(screenshots,{recursive:true});
+  await page.goto(origin);
+  await page.screenshot({path:screenshots+"/home.png"});
+  await page.goto(origin+"/register");
+  await page.getByRole("button",{name:"Create account",exact:true}).click();
+  assert.equal(new URL(page.url()).pathname,"/register");
+  await page.screenshot({path:screenshots+"/register.png"});
+  const fields = page.locator("form input");
+  for(const [i,value] of [name,email,password,password].entries()) await fields.nth(i).fill(value);
+  await page.getByRole("button",{name:"Create account",exact:true}).click();
+  await page.waitForURL("**/login**");
+  const login = async (value) => {
+    await page.locator('input[type=email]:visible').fill(email);
+    await page.locator('input[type=password]:visible').fill(value);
+    await page.getByRole("button",{name:"Log in",exact:true}).click();
+  };
+  await page.getByRole("heading",{name:"Welcome back"}).waitFor();
+  const rejected=page.waitForResponse(r=>r.url().endsWith("/auth/login") && r.request().method()==="POST");
+  const [invalidResponse] = await Promise.all([rejected, login("WrongPassword1")]);
+  assert.equal(invalidResponse.status(),401);
+  await page.screenshot({path:screenshots+"/login.png"});
+  await login(password);
+  await page.waitForURL("**/dashboard");
+  await page.getByText(name,{exact:false}).first().waitFor();
+  await page.reload();
+  await page.getByRole("button",{name:"Log out"}).waitFor();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const meRoute = "**/api/v1/auth/me";
+  await page.route(meRoute, async route => {
+    await pending;
+    await route.fulfill({ status:503, contentType:"application/json", body:'{"success":false}' });
+  });
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.getByText("Checking your session…").waitFor();
+  release();
+  await page.getByRole("heading",{name:"Connection interrupted"}).waitFor();
+  assert.equal(new URL(page.url()).pathname,"/dashboard");
+  await page.unroute(meRoute);
+  await page.getByRole("button",{name:"Try again"}).click();
+  await page.getByRole("button",{name:"Log out"}).waitFor();
+  const cookie=(await page.context().cookies()).find(c=>c.name==="token");
+  assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==="Lax");
+  assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
+  for(const width of [1280,390]){
+    await page.setViewportSize({width,height:850});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:screenshots+"/dashboard-"+width+".png"});
+  }
+  await page.getByRole("button",{name:"Log out"}).click();
+  await page.waitForURL("**/login**");
+  await page.goto(origin+"/dashboard");
+  await page.waitForURL("**/login**");
+  await login(password);
+  await page.waitForURL("**/dashboard");
+  await db.query('UPDATE "Session" SET "expiresAt"=$2 WHERE "userId"=(SELECT id FROM "User" WHERE email=$1)',[email,"2000-01-01T00:00:00"]);
+  await page.reload();
+  await page.waitForURL("**/login**");
+  assert.deepEqual(errors,[]);
+  console.log("Browser journey passed. Console error categories:", [...new Set(consoleErrors)], "failed request paths:", [...new Set(failures)]);
+} finally {
+  await browser?.close();
+  for(const child of children.reverse()) if(child.exitCode===null && child.signalCode===null){
+    const stopped=once(child,"exit"); child.kill(); await stopped;
+  }
+  if(verified) await db.query('DELETE FROM "User" WHERE email=$1',[email]);
+  await db.end();
+}

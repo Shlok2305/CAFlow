@@ -40,6 +40,7 @@ before(async () => {
   process.env.DATABASE_URL = url.href;
   process.env.JWT_SECRET = secret;
   process.env.NODE_ENV = "production";
+  process.env.FRONTEND_URL = "http://localhost:3000";
 
   const client = new Client({ connectionString: url.href, connectionTimeoutMillis: 5000 });
   try {
@@ -84,14 +85,15 @@ async function start(t: TestContext) {
     server.closeAllConnections();
   }));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
-  return async (path: string, input?: object) => {
+  return async (path: string, input?: object, options: RequestInit = {}) => {
     const response = await fetch(origin + path, {
       method: input ? "POST" : "GET",
-      headers: input ? { "content-type": "application/json" } : {},
+      headers: input ? { "content-type": "application/json", origin: "http://localhost:3000" } : {},
       body: input ? JSON.stringify(input) : undefined,
       signal: AbortSignal.timeout(10_000),
+      ...options,
     });
-    return { status: response.status, body: await response.json(), headers: response.headers };
+    return { status: response.status, body: response.status === 204 ? null : await response.json(), headers: response.headers };
   };
 }
 
@@ -151,7 +153,7 @@ test("login returns safe fields, verifies normalized email, and issues the expec
   assert.equal(result.status, 200);
   assert.deepEqual(Object.keys(result.body.data).sort(), ["createdAt","email","id","name"]);
   const cookie = result.headers.get("set-cookie") ?? "";
-  for (const attribute of ["HttpOnly","Secure","SameSite=Lax","Max-Age=3600","Path=/"]) {
+  for (const attribute of ["HttpOnly","Secure","SameSite=Lax","Path=/"]) {
     assert.ok(cookie.split("; ").includes(attribute), `Missing cookie attribute ${attribute}`);
   }
   const token = /^token=([^;]+)/.exec(cookie)?.[1];
@@ -160,6 +162,17 @@ test("login returns safe fields, verifies normalized email, and issues the expec
   assert.ok(typeof claims === "object" && claims.exp && claims.iat);
   assert.equal(claims.sub, registration.body.data.id);
   assert.equal(claims.exp - claims.iat, 3600);
+  const maxAge = Number(/Max-Age=(\d+)/i.exec(cookie)?.[1]);
+  assert.ok(maxAge >= 3598 && maxAge <= 3600);
+  const expiry = /Expires=([^;]+)/i.exec(cookie)?.[1];
+  assert.ok(expiry && Math.abs(Date.parse(expiry) - claims.exp * 1000) <= 1000);
+  assert.ok(typeof claims.jti === "string");
+  const session = await prisma.session.findUniqueOrThrow({ where: { id: claims.jti } });
+  assert.equal(session.userId, claims.sub);
+  assert.equal(session.expiresAt.getTime(), claims.exp * 1000);
+  assert.equal(session.revokedAt, null);
+  assert.ok(!cookie.toLowerCase().includes("domain="));
+  assert.ok(!JSON.stringify(result.body).includes(session.id));
   assert.ok(!JSON.stringify(result.body).includes(token));
   assert.ok(!JSON.stringify(result.body).includes(password));
 });
@@ -174,6 +187,7 @@ test("unknown email and incorrect password yield identical generic errors withou
     assert.deepEqual(failure.body, { success: false, message: "Invalid email or password" });
     assert.equal(failure.headers.has("set-cookie"), false);
   }
+  assert.equal(await prisma.session.count({ where: { user: { email: account.email } } }), 0);
 });
 
 test("API and database health respond through the actual application", async t => {
@@ -183,4 +197,131 @@ test("API and database health respond through the actual application", async t =
     assert.equal(response.status, 200);
     assert.equal(response.body.success, true);
   }
+});
+
+type Send = Awaited<ReturnType<typeof start>>;
+const trusted = "http://localhost:3000";
+
+async function signedIn(send: Send, label: string) {
+  const account = fixture(label);
+  const registration = await send("/auth/register", account);
+  assert.equal(registration.status, 201);
+  const login = await send("/auth/login", account);
+  assert.equal(login.status, 200);
+  const token = /^token=([^;]+)/.exec(login.headers.get("set-cookie") ?? "")?.[1];
+  assert.ok(token);
+  const claims = jwt.verify(token, secret, {
+    algorithms: ["HS256"], issuer: "caflow-api", audience: "caflow-web",
+  });
+  assert.ok(typeof claims === "object" && typeof claims.jti === "string");
+  return { account, token, claims, user: registration.body.data };
+}
+
+const me = (send: Send, token: string) =>
+  send("/auth/me", undefined, { headers: { cookie: "token=" + token } });
+const logout = (send: Send, token: string) =>
+  send("/auth/logout", {}, { headers: { origin: trusted, cookie: "token=" + token } });
+
+test("current user requires a valid cookie and returns only safe uncached user data", async t => {
+  const send = await start(t);
+  const { token, user } = await signedIn(send, "me");
+  const current = await me(send, token);
+  assert.equal(current.status, 200);
+  assert.deepEqual(current.body, { success: true, data: user });
+  assert.match(current.headers.get("cache-control") ?? "", /no-store/);
+  assert.equal((await send("/auth/me")).status, 401);
+});
+
+test("session verification rejects invalid signatures, algorithms, lifetimes, audiences, issuers and claim shapes", async t => {
+  const send = await start(t);
+  const { claims } = await signedIn(send, "claims");
+  const invalid = ["malformed", jwt.sign(claims, randomBytes(32)), jwt.sign(claims, secret, { algorithm: "HS384" })];
+  for (const change of [
+    { iss: "other" }, { aud: "other" }, { exp: 1 }, { sub: randomUUID() }, { jti: randomUUID() },
+  ]) invalid.push(jwt.sign({ ...claims, ...change }, secret));
+  for (const field of ["sub", "jti", "iat", "exp", "iss", "aud"]) {
+    const partial = { ...claims };
+    delete partial[field];
+    invalid.push(jwt.sign(partial, secret, { noTimestamp: field === "iat" }));
+  }
+  for (const token of invalid) {
+    const response = await me(send, token);
+    assert.equal(response.status, 401);
+    assert.ok(!JSON.stringify(response.body).includes(token));
+  }
+});
+
+test("expired and revoked database sessions are refused even with a valid JWT", async t => {
+  const send = await start(t);
+  for (const state of ["expired", "revoked"]) {
+    const { claims, token } = await signedIn(send, state);
+    await prisma.session.update({
+      where: { id: claims.jti },
+      data: state === "expired" ? { expiresAt: new Date(Date.now() - 1000) } : { revokedAt: new Date() },
+    });
+    assert.equal((await me(send, token)).status, 401);
+  }
+});
+
+test("logout clears its host-only cookie, revokes only the current session, and tolerates retries", async t => {
+  const send = await start(t);
+  const { token, account, claims } = await signedIn(send, "logout");
+  const second = await send("/auth/login", account);
+  const secondToken = /^token=([^;]+)/.exec(second.headers.get("set-cookie") ?? "")?.[1];
+  assert.ok(secondToken && secondToken !== token);
+  const response = await logout(send, token);
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get("set-cookie") ?? "";
+  assert.ok(/^token=;/.test(cookie));
+  for (const attribute of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/"]) {
+    assert.ok(cookie.split("; ").includes(attribute));
+  }
+  assert.ok(!cookie.toLowerCase().includes("domain="));
+  const session = await prisma.session.findUniqueOrThrow({ where: { id: claims.jti } });
+  assert.ok(session.revokedAt);
+  assert.equal((await me(send, token)).status, 401);
+  for (const stale of [token, "invalid", ""]) assert.equal((await logout(send, stale)).status, 200);
+  assert.equal((await me(send, secondToken)).status, 200);
+});
+
+test("browser writes require an exact trusted origin or trusted Referer, and preflight works", async t => {
+  const send = await start(t);
+  const account = fixture("origin");
+  for (const path of ["/auth/register", "/auth/login", "/auth/logout"]) {
+    const untrusted: Record<string, string>[] = [
+      {}, { origin: "null" }, { origin: "http://localhost:3001" },
+      { origin: "https://example.test", referer: trusted },
+    ];
+    for (const headers of untrusted) {
+      const response = await send(path, account, { headers: { ...headers, "content-type": "application/json" } });
+      assert.equal(response.status, 403);
+    }
+  }
+  const accepted = await send("/auth/register", account, {
+    headers: { referer: trusted + "/register", "content-type": "application/json" },
+  });
+  assert.equal(accepted.status, 201);
+  const preflight = await send("/auth/login", undefined, {
+    method: "OPTIONS", headers: { origin: trusted, "access-control-request-method": "POST" },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), trusted);
+  assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
+});
+
+test("maintenance removes only scoped expired or revoked sessions and preserves active sessions", async t => {
+  const send = await start(t);
+  const { user, claims } = await signedIn(send, "cleanup");
+  const { claims: outside } = await signedIn(send, "cleanup-other");
+  const now = new Date();
+  const expired = new Date(now.getTime() - 1000);
+  const future = new Date(now.getTime() + 60000);
+  const stale = await prisma.session.create({ data: { userId: user.id, expiresAt: expired } });
+  const revoked = await prisma.session.create({ data: { userId: user.id, expiresAt: future, revokedAt: expired } });
+  await prisma.session.update({ where: { id: outside.jti }, data: { expiresAt: expired } });
+  const { cleanupSessions } = await import("../src/modules/auth/session.cleanup.js");
+  await cleanupSessions(now, [user.id]);
+  const ids = [claims.jti!, outside.jti!, stale.id, revoked.id];
+  const survivors = await prisma.session.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  assert.deepEqual(survivors.map(row => row.id).sort(), [claims.jti, outside.jti].sort());
 });

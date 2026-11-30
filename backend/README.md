@@ -13,3 +13,17 @@ Installation and generation work before database configuration. For local runtim
 Run npm run dev for development. npm run build generates the Prisma client and compiles TypeScript. npm start runs the compiled service. GET /api/v1/health checks process availability and GET /api/v1/db-health checks connectivity.
 
 Run npm run test:unit for isolated HTTP and error tests. For integration tests, set TEST_DATABASE_URL privately in the invoking process to a dedicated local PostgreSQL database named caflow_test. The integration suite uses existing migrations and synthetic accounts. npm run test:integration runs that suite and npm test runs both suites. Treat any nonzero exit as a failure.
+
+## Session operations
+
+After checking the PostgreSQL server address, database name and schema for the intended environment, apply reviewed migrations with the local Prisma CLI. For local development use caflow, and for write tests use only caflow_test.
+
+Generate at least 32 random bytes with a password manager or cryptographically secure generator and store them privately as JWT_SECRET. For a temporary PowerShell process secret without printing its value, run:
+
+```powershell
+$env:JWT_SECRET = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Supply the trusted frontend Origin header when exercising register, login or logout from a command-line client. Preserve its cookie jar for /me and logout.
+
+After verifying the intended database, run npm run sessions:cleanup to remove expired or revoked sessions. Those records are eligible immediately. Schedule explicitly according to operational retention requirements. Cleanup is independent of access enforcement.

@@ -4,9 +4,9 @@
 |---|---|---|
 | CAF-001 | Foundation audit | Completed with findings |
 | CAF-002 | Registration and login rate limiting | Implemented and checkpointed |
-| CAF-003 | Foundation fixes, auth hardening and integration tests | In review |
-| CAF-004 | Authentication middleware, session lifecycle, logout and security | Planned |
-| CAF-005 | Frontend registration, login and protected pages | Planned |
+| CAF-003 | Foundation fixes, auth hardening and integration tests | Checkpointed |
+| CAF-004 | Authentication middleware, session lifecycle, logout and security | Implemented and verified locally |
+| CAF-005 | Frontend registration, login and protected pages | Implemented and verified locally |
 | CAF-006 | Business onboarding, switching and role-based access | Planned |
 | CAF-007 | Dashboard layout and shared UI | Planned |
 | CAF-008 | Product catalogue and variants | Planned |

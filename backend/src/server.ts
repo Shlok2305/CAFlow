@@ -1,10 +1,8 @@
 import "dotenv/config";
 import { createApp } from "./app.js";
+import { signingSecret } from "./modules/auth/session.js";
 
-if (!process.env.JWT_SECRET?.trim()) {
-  console.error("FATAL: JWT_SECRET environment variable is missing. Server cannot start.");
-  process.exit(1);
-}
+signingSecret();
 
 const port = process.env.PORT || 5000;
 createApp().listen(port, () => {

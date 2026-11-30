@@ -1,9 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 import { registerSchema, loginSchema } from "./auth.validation.js";
 import * as authService from "./auth.service.js";
-
-const COOKIE_NAME = "token";
-const ONE_HOUR_IN_MS = 60 * 60 * 1000;
+import { COOKIE_NAME, cookieOptions, verifiedClaims } from "./session.js";
+import prisma from "../../lib/prisma.js";
 
 export const register = async (
   req: Request,
@@ -36,17 +35,9 @@ export const login = async (
 ): Promise<void> => {
   try {
     const validatedData = loginSchema.parse(req.body);
-    const { token, user } = await authService.loginUser(validatedData);
+    const { token, expiresAt, user } = await authService.loginUser(validatedData);
 
-    const isProduction = process.env.NODE_ENV === "production";
-
-    res.cookie(COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      path: "/",
-      maxAge: ONE_HOUR_IN_MS,
-    });
+    res.cookie(COOKIE_NAME, token, { ...cookieOptions(), expires: expiresAt, maxAge: expiresAt.getTime() - Date.now() });
 
     res.status(200).json({
       success: true,
@@ -62,3 +53,19 @@ export const login = async (
     next(error);
   }
 };
+
+export function me(req: Request, res: Response): void {
+  res.json({ success: true, data: req.auth!.user });
+}
+
+export async function logout(req: Request, res: Response): Promise<void> {
+  const claims = verifiedClaims(req);
+  if (claims) {
+    await prisma.session.updateMany({
+      where: { id: claims.sessionId, userId: claims.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      data: { revokedAt: new Date() },
+    });
+  }
+  res.clearCookie(COOKIE_NAME, cookieOptions());
+  res.json({ success: true, message: "Logged out" });
+}

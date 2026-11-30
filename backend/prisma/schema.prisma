@@ -28,6 +28,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   memberships BusinessMember[]
+  sessions    Session[]
 }
 
 model Business {
@@ -56,4 +57,18 @@ model BusinessMember {
 
   @@unique([userId, businessId])
   @@index([businessId])
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
 }
