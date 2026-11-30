@@ -259,6 +259,55 @@ async function transactionContact(request: BusinessRequest, kind: "customers" | 
 
 const transactionDate = "2026-11-30";
 
+test("expenses enforce tenant roles and sum only uncancelled Decimal amounts", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "expense-owner");
+  const staff = await signedIn(send, "expense-staff");
+  const business = await catalogueBusiness(send, owner.token, "Expense fixtures");
+  const separate = await catalogueBusiness(send, staff.token, "Separate expense fixtures");
+  const staffRequest = catalogueRequest(send, staff.token, business.id);
+  const draft = { title: "Paper", category: "SUPPLIES", amount: "0.10", date: transactionDate, paymentMethod: "CASH" };
+  const first = await business.request("/expenses", "POST", draft);
+  assert.equal(first.status, 201);
+  assert.equal(first.body.data.amount, "0.10");
+  assert.equal(first.body.data.createdBy.id, owner.user.id);
+  const path = "/expenses/" + first.body.data.id;
+  assert.equal((await staffRequest("/expenses")).status, 404);
+  assert.equal((await separate.request(path, "PATCH", { amount: "900" })).status, 404);
+  assert.equal((await separate.request(path + "/cancel", "POST", {})).status, 404);
+  const second = await business.request("/expenses", "POST", { ...draft, title: "Toner", amount: "0.20", paymentMethod: "UPI" });
+  assert.equal(second.status, 201);
+  assert.equal((await business.request("/expenses", "POST", { ...draft, amount: "1.001" })).status, 400);
+  assert.equal((await business.request("/expenses", "POST", { ...draft, createdById: staff.user.id })).status, 400);
+  const list = await business.request("/expenses?pageSize=1");
+  assert.equal(list.body.data.length, 1);
+  assert.equal(list.body.pagination.total, 2);
+  assert.equal(list.body.expenseTotal, "0.30");
+  assert.equal((await business.request("/expenses?q=paper&from=2026-11-30&to=2026-11-30")).body.expenseTotal, "0.10");
+  assert.equal((await business.request("/expenses?from=2026-12-01")).body.expenseTotal, "0.00");
+  assert.equal((await business.request("/expenses?from=2026-12-01&to=2026-11-30")).status, 400);
+
+  await prisma.businessMember.create({ data: { businessId: business.id, userId: staff.user.id, role: "EMPLOYEE" } });
+  assert.equal((await staffRequest("/expenses")).status, 403);
+  assert.equal((await staffRequest("/expenses/summary")).status, 403);
+  const where = { userId_businessId: { userId: staff.user.id, businessId: business.id } };
+  await prisma.businessMember.update({ where, data: { role: "ACCOUNTANT" } });
+  assert.equal((await staffRequest("/expenses/summary")).body.data.expenseTotal, "0.30");
+  assert.equal((await staffRequest("/expenses")).status, 200);
+  assert.equal((await staffRequest("/expenses", "POST", draft)).status, 403);
+  assert.equal((await staffRequest(path, "PATCH", { title: "Denied" })).status, 403);
+  assert.equal((await staffRequest(path + "/cancel", "POST", {})).status, 403);
+  await prisma.businessMember.update({ where, data: { role: "ADMIN" } });
+  assert.equal((await staffRequest(path, "PATCH", { amount: "0.31" })).body.data.amount, "0.31");
+  assert.ok((await staffRequest(path + "/cancel", "POST", {})).body.data.cancelledAt);
+  assert.equal((await business.request(path, "PATCH", { amount: "5" })).status, 409);
+  assert.equal((await business.request("/expenses/summary")).body.data.expenseTotal, "0.20");
+  const history = await business.request("/expenses");
+  assert.equal(history.body.expenseTotal, "0.20");
+  assert.equal(history.body.pagination.total, 2);
+  assert.ok(history.body.data.find((row: { id: string }) => row.id === first.body.data.id).cancelledAt);
+});
+
 test("commerce contacts are searchable, isolated, role-scoped and archived with historical references", async t => {
   const send = await start(t);
   const owner = await signedIn(send, "commerce-owner");

@@ -7,9 +7,9 @@ import Brand from "@/components/Brand";
 import { useAuth } from "@/components/AuthProvider";
 import { BusinessProvider, roleLabels, typeLabels, useBusiness } from "./BusinessProvider";
 
-const upcoming = ["Expenses", "Reports", "GST and Compliance", "AI Assistant"];
+const upcoming = ["Reports", "GST and Compliance", "AI Assistant"];
 const tradeLinks = [
-  ["/sales", "Sales"], ["/purchases", "Purchases"], ["/customers", "Customers"], ["/suppliers", "Suppliers"],
+  ["/sales", "Sales"], ["/purchases", "Purchases"], ["/customers", "Customers"], ["/suppliers", "Suppliers"], ["/expenses", "Expenses"],
 ] as const;
 
 function Navigation({ close, hideCostRoutes }: { close?: () => void; hideCostRoutes: boolean }) {
@@ -18,7 +18,7 @@ function Navigation({ close, hideCostRoutes }: { close?: () => void; hideCostRou
     <Link href="/dashboard" onClick={close} aria-current={current === "/dashboard" ? "page" : undefined}>Overview</Link>
     <Link href="/products" onClick={close} aria-current={current.startsWith("/products") ? "page" : undefined}>Products</Link>
     <Link href="/inventory" onClick={close} aria-current={current.startsWith("/inventory") ? "page" : undefined}>Inventory</Link>
-    {tradeLinks.filter(([href]) => !hideCostRoutes || (href !== "/purchases" && href !== "/suppliers"))
+    {tradeLinks.filter(([href]) => !hideCostRoutes || href === "/sales" || href === "/customers")
       .map(([href, title]) => <Link key={href} href={href} onClick={close}
         aria-current={current.startsWith(href) ? "page" : undefined}>{title}</Link>)}
     <span className="nav-label">Coming soon</span>

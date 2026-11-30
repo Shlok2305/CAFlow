@@ -74,3 +74,9 @@ The API calculates totals using Decimal. Per line, it rounds quantity × unit pr
 Document numbers are unique per business and document type. The API accepts a custom number or generates one with a PUR or INV prefix. Posting and cancellation claim the expected status and apply stock changes in the same transaction as the movement records. Failed updates roll back the entire document transition. Cancellation reverses a posted document and preserves its snapshots. Stock history records the document number and ID on each corresponding movement.
 
 Owners and admins manage both contact types and both document types. Employees manage customers and can create and post sales. Accountants can read authorized financial records. Only owners and admins can cancel documents. Purchase costs and purchase documents are restricted to owners, admins and accountants. The dashboard fetches authorized posted totals for the selected business and excludes drafts and cancelled documents.
+
+## Expenses
+
+The tenant's `GET /expenses` search and date range return paginated records and a filtered active total. `GET /expenses/summary` supplies the dashboard total. Both routes sit under `/api/v1/businesses/:businessId` and permit owners, admins and accountants. Owners and admins also create via `POST /expenses`, edit via `PATCH /expenses/:expenseId`, and cancel via `POST /expenses/:expenseId/cancel`.
+
+Amounts use positive two-decimal strings in the API and PostgreSQL Decimal in storage. Dates are calendar dates. The API sets the creator from the authenticated session. Cancellation preserves the row, prevents later edits, and excludes the amount from totals. Recorded payment methods describe expenses. Settlement and payment processing are pending.

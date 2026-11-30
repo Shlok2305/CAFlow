@@ -17,6 +17,8 @@ export const businessPermissions = {
   managePurchases: managers,
   manageSales: ["OWNER", "ADMIN", "EMPLOYEE"] as BusinessRole[],
   cancelSales: managers,
+  readExpenses: ["OWNER", "ADMIN", "ACCOUNTANT"] as BusinessRole[],
+  manageExpenses: managers,
 };
 type Permission = keyof typeof businessPermissions;
 type BusinessAccess = { id: string; userId: string; role: BusinessRole; allowedRoles: BusinessRole[] };

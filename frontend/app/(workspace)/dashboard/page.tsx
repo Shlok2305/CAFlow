@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useBusiness } from "@/components/business/BusinessProvider";
 import { InventorySummary } from "@/components/business/catalogue/Inventory";
 import { TransactionSummary } from "@/components/business/transactions/Documents";
+import { ExpenseTotal } from "@/components/business/expenses/Expenses";
 
 export default function Dashboard() {
   const { active } = useBusiness();
@@ -13,6 +14,7 @@ export default function Dashboard() {
     <p className="business-lede">Business overview</p>
     <InventorySummary key={active.id} business={active} />
     <TransactionSummary key={`transactions:${active.id}`} business={active} />
+    {active.role !== "EMPLOYEE" && <ExpenseTotal key={`expenses:${active.id}`} business={active} />}
     <section className="business-card overview-empty">
       <h2>Manage your workspace</h2>
       <div className="business-actions">

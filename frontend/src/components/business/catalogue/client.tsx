@@ -23,7 +23,7 @@ export type Movement = {
 };
 export type Pagination = { page: number; pageSize: number; total: number; totalPages: number };
 export type Response<T> = { data: T; pagination?: Pagination };
-type Result<T> = { key: string; response?: Response<T>; error?: string };
+type Result<T, Meta> = { key: string; response?: Response<T> & Meta; error?: string };
 
 export const canManage = (business: BusinessSummary) => business.role !== "ACCOUNTANT";
 export const showCosts = (business: BusinessSummary) => business.role !== "EMPLOYEE";
@@ -48,13 +48,13 @@ export function requestError(error: unknown) {
   return "We couldn’t complete the request. Try again.";
 }
 
-export function useResource<T>(path: string) {
+export function useResource<T, Meta = object>(path: string) {
   const [version, setVersion] = useState(0);
-  const [result, setResult] = useState<Result<T>>();
+  const [result, setResult] = useState<Result<T, Meta>>();
   const key = `${path}:${version}`;
   useEffect(() => {
     const controller = new AbortController();
-    void api.get<Response<T>>(path, { signal: controller.signal, timeout: 10000 })
+    void api.get<Response<T> & Meta>(path, { signal: controller.signal, timeout: 10000 })
       .then(({ data }) => { if (!controller.signal.aborted) setResult({ key, response: data }); })
       .catch((error: unknown) => { if (!controller.signal.aborted) setResult({ key, error: requestError(error) }); });
     return () => controller.abort();

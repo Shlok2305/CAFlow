@@ -30,6 +30,7 @@ model User {
   memberships    BusinessMember[]
   sessions       Session[]
   stockMovements StockMovement[]
+  expenses       Expense[]
 }
 
 model Business {
@@ -50,6 +51,48 @@ model Business {
   salesInvoices SalesInvoice[]
   categories    Category[]
   products      Product[]
+  expenses      Expense[]
+}
+
+enum ExpenseCategory {
+  RENT
+  UTILITIES
+  SALARIES
+  TRANSPORT
+  SUPPLIES
+  MARKETING
+  MAINTENANCE
+  OTHER
+}
+
+enum ExpensePaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  OTHER
+}
+
+model Expense {
+  id            String               @id @default(uuid())
+  businessId    String
+  title         String
+  category      ExpenseCategory
+  amount        Decimal              @db.Decimal(18, 2)
+  date          DateTime             @db.Date
+  paymentMethod ExpensePaymentMethod
+  notes         String?
+  createdById   String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  cancelledAt   DateTime?
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdBy User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([businessId, date, id])
+  @@index([businessId, cancelledAt, date])
+  @@index([createdById])
 }
 
 model BusinessMember {
