@@ -11,6 +11,7 @@ import { createContactsRouter } from "./modules/commerce/contacts.routes.js";
 import { createDocumentsRouter } from "./modules/commerce/documents.routes.js";
 import { createExpensesRouter } from "./modules/expenses/expenses.routes.js";
 import { createPaymentsRouter } from "./modules/commerce/payments.routes.js";
+import { createReportsRouter } from "./modules/commerce/reports.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
@@ -58,6 +59,7 @@ export function createApp() {
   app.use("/api/v1/businesses", createContactsRouter(), createDocumentsRouter());
   app.use("/api/v1/businesses", createExpensesRouter());
   app.use("/api/v1/businesses", createPaymentsRouter());
+  app.use("/api/v1/businesses", createReportsRouter());
   app.use("/api/v1/businesses", createBusinessRouter());
 
   // 404 handler for unmatched routes

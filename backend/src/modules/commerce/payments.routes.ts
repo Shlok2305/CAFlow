@@ -7,7 +7,7 @@ import { readAccess, scope, writeAccess } from "./commerce.http.js";
 import { documentAction, recordId } from "./commerce.validation.js";
 import { dateOnly } from "./documents.service.js";
 
-const Decimal = Prisma.Decimal.clone({ precision: 48 });
+import { PaymentDecimal as Decimal, paymentAmounts } from "./paymentAmounts.js";
 const paymentInput = z.strictObject({
   requestId: z.uuid(),
   amount: z.string().trim().regex(/^\d{1,16}(?:\.\d{1,2})?$/, "Use a decimal amount with up to two decimal places")
@@ -58,12 +58,6 @@ async function lockDocument(tx: Tx, req: Request, purchase: boolean) {
   return entry;
 }
 
-function totals(total: Prisma.Decimal | null, paid: Prisma.Decimal | null) {
-  const paidAmount = new Decimal(paid?.toString() ?? "0");
-  const outstanding = new Decimal(total?.toString() ?? "0").minus(paidAmount);
-  return { paidAmount: paidAmount.toFixed(2), outstanding: outstanding.toFixed(2) };
-}
-
 function registerPaymentRoutes(router: Router, kind: Document) {
   const purchase = kind === "purchases";
   const read = readAccess(purchase ? "readPurchases" : "view");
@@ -80,7 +74,7 @@ function registerPaymentRoutes(router: Router, kind: Document) {
         : await tx.customerPayment.findMany({ ...options, where: { businessId: entry.businessId, invoiceId: entry.id } });
       const paid = payments.reduce((sum, payment) =>
         payment.cancelledAt ? sum : sum.plus(payment.amount), new Decimal(0));
-      const balance = totals(entry.status === "POSTED" ? entry.total : null, paid);
+      const balance = paymentAmounts(entry.status === "POSTED" ? entry.total : null, paid);
       const paymentStatus = entry.status !== "POSTED" ? "UNPAID"
         : paid.eq(entry.total) ? "PAID" : paid.isZero() ? "UNPAID" : "PARTIALLY_PAID";
       return { ...balance, paymentStatus, payments: payments.map(dateOnly) };
@@ -158,14 +152,14 @@ function registerPaymentRoutes(router: Router, kind: Document) {
         const payments = await tx.supplierPayment.aggregate({
           where: { ...active, purchase: where }, _sum: { amount: true },
         });
-        return totals(orders._sum.total, payments._sum.amount);
+        return paymentAmounts(orders._sum.total, payments._sum.amount);
       }
       const where = { ...posted, customerId: contactId ?? { not: null } };
       const invoices = await tx.salesInvoice.aggregate({ where, _sum: { total: true } });
       const payments = await tx.customerPayment.aggregate({
         where: { ...active, invoice: where }, _sum: { amount: true },
       });
-      return totals(invoices._sum.total, payments._sum.amount);
+      return paymentAmounts(invoices._sum.total, payments._sum.amount);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 

@@ -7,7 +7,7 @@ import Brand from "@/components/Brand";
 import { useAuth } from "@/components/AuthProvider";
 import { BusinessProvider, roleLabels, typeLabels, useBusiness } from "./BusinessProvider";
 
-const upcoming = ["Reports", "GST and Compliance", "AI Assistant"];
+const upcoming = ["GST and Compliance", "AI Assistant"];
 const tradeLinks = [
   ["/sales", "Sales"], ["/purchases", "Purchases"], ["/customers", "Customers"], ["/suppliers", "Suppliers"], ["/expenses", "Expenses"],
 ] as const;
@@ -21,6 +21,8 @@ function Navigation({ close, hideCostRoutes }: { close?: () => void; hideCostRou
     {tradeLinks.filter(([href]) => !hideCostRoutes || href === "/sales" || href === "/customers")
       .map(([href, title]) => <Link key={href} href={href} onClick={close}
         aria-current={current.startsWith(href) ? "page" : undefined}>{title}</Link>)}
+    {!hideCostRoutes && <Link href="/reports" onClick={close}
+      aria-current={current === "/reports" ? "page" : undefined}>Reports</Link>}
     <span className="nav-label">Coming soon</span>
     <ul>{upcoming.map(label => <li key={label}>{label}</li>)}</ul>
     <Link href="/settings" onClick={close} aria-current={current === "/settings" ? "page" : undefined}>Settings</Link>

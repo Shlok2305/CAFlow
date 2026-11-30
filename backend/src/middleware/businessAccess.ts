@@ -19,6 +19,7 @@ export const businessPermissions = {
   cancelSales: managers,
   readExpenses: ["OWNER", "ADMIN", "ACCOUNTANT"] as BusinessRole[],
   manageExpenses: managers,
+  viewFinancialOverview: ["OWNER", "ADMIN", "ACCOUNTANT"] as BusinessRole[],
   recordCustomerPayments: ["OWNER", "ADMIN", "EMPLOYEE"] as BusinessRole[],
   cancelCustomerPayments: managers,
 };

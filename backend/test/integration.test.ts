@@ -259,6 +259,63 @@ async function transactionContact(request: BusinessRequest, kind: "customers" | 
 
 const transactionDate = "2026-11-30";
 
+test("financial overview separates date-filtered payments and carried balances by tenant and role", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "reports-owner");
+  const staff = await signedIn(send, "reports-staff");
+  const business = await catalogueBusiness(send, owner.token, "Report fixtures", "RETAIL");
+  const other = await catalogueBusiness(send, staff.token, "Other report fixtures", "RETAIL");
+  const staffRequest = catalogueRequest(send, staff.token, business.id);
+  const { request } = business;
+  const { variantId } = await transactionVariant(request, "REPORTING", "10");
+  const supplierId = await transactionContact(request, "suppliers", "Report Supplier");
+  const expense = { title: "Report expense", category: "SUPPLIES", amount: "0.30",
+    date: transactionDate, paymentMethod: "CASH" };
+  const entry = await request("/expenses", "POST", expense);
+  assert.equal(entry.status, 201);
+  const discarded = await request("/expenses", "POST", { ...expense, amount: "10.00" });
+  assert.equal((await request("/expenses/" + discarded.body.data.id + "/cancel", "POST", {})).status, 200);
+  assert.equal((await other.request("/expenses", "POST", expense)).status, 201);
+
+  const sale = await request("/sales", "POST", {
+    date: "2026-11-29", items: [{ variantId, quantity: "1", unitPrice: "1.10" }],
+  });
+  const purchase = await request("/purchases", "POST", {
+    supplierId, date: transactionDate, items: [{ variantId, quantity: "1", unitPrice: "2.20" }],
+  });
+  assert.equal(sale.status, 201);
+  assert.equal(purchase.status, 201);
+  const salesPath = "/sales/" + sale.body.data.id;
+  const purchasePath = "/purchases/" + purchase.body.data.id;
+  for (const path of [salesPath, purchasePath]) assert.equal((await request(path + "/post", "POST", {})).status, 200);
+  const payment = (amount: string, date = transactionDate) => ({ amount, date, requestId: randomUUID(), paymentMethod: "UPI" });
+  assert.equal((await request(salesPath + "/payments", "POST", payment("0.10"))).status, 201);
+  assert.equal((await request(purchasePath + "/payments", "POST", payment("0.20"))).status, 201);
+  assert.equal((await request(purchasePath + "/payments", "POST", payment("0.50", "2026-12-01"))).status, 201);
+  const reversed = await request(salesPath + "/payments", "POST", payment("0.50"));
+  assert.equal((await request(salesPath + "/payments/" + reversed.body.data.id + "/cancel", "POST", {})).status, 200);
+
+  const report = "/reports/summary?from=2026-11-30&to=2026-11-30";
+  const expected = {
+    sales: "0.00", purchases: "2.20", expenses: "0.30", customerPayments: "0.10",
+    supplierPayments: "0.20", receivables: "1.00", payables: "2.00",
+  };
+  assert.deepEqual((await request(report)).body.data, expected);
+  const all = (await request("/reports/summary")).body.data;
+  assert.equal(all.sales, "1.10");
+  assert.equal(all.payables, "1.50");
+  assert.equal(all.supplierPayments, "0.70");
+  assert.equal((await request("/reports/summary?from=2026-12-01&to=2026-11-30")).status, 400);
+  assert.equal((await staffRequest(report)).status, 404);
+  assert.equal((await other.request(report)).body.data.purchases, "0.00");
+  const member = await prisma.businessMember.create({ data: { businessId: business.id, userId: staff.user.id, role: "EMPLOYEE" } });
+  assert.equal((await staffRequest(report)).status, 403);
+  for (const role of ["ACCOUNTANT", "ADMIN"] as const) {
+    await prisma.businessMember.update({ where: { id: member.id }, data: { role } });
+    assert.deepEqual((await staffRequest(report)).body.data, expected);
+  }
+});
+
 test("customer payments settle posted invoices exactly and serialize competing financial writes", async t => {
   const send = await start(t);
   const owner = await signedIn(send, "payments-owner");
