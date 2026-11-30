@@ -56,3 +56,21 @@ All four membership roles can read. OWNER, ADMIN and EMPLOYEE can manage the cat
 Positive opening stock is recorded in the same transaction as product or variant creation. The inventory service accepts a caller's Prisma transaction and records every stock delta and resulting balance together. A conditional stock update prevents concurrent deductions from taking the same balance below zero. Profile updates have no stock field. Movement types for purchases, sales and returns are reserved. History preserves movement order and recorded balances when a product is archived.
 
 The workspace routes /products and /inventory expose catalogue, category and inventory workflows. Lists are paginated and scoped to the selected business. Dashboard totals use the same inventory API and refresh when the selected business changes.
+
+## Contacts and transaction documents
+
+Customers and suppliers are business-scoped records. Archival preserves existing document references. Purchases require a supplier and sales can use a customer or record a walk-in. Product and contact snapshots preserve the document display when catalogue or contact details change.
+
+| Routes under /api/v1/businesses/:businessId | Operations |
+|---|---|
+| /customers, /suppliers | Search and paginate lists, create, retrieve, edit and archive |
+| /purchases, /sales | Search and paginate documents, create, retrieve and edit drafts |
+| /purchases/:id/post, /sales/:id/post | Post a draft and record stock movements |
+| /purchases/:id/cancel, /sales/:id/cancel | Cancel a draft or reverse a posted document |
+| /transactions/summary | Totals for posted documents. Purchase totals require financial access |
+
+The API calculates totals using Decimal. Per line, it rounds quantity × unit price to two decimal places using half-up rounding, subtracts a fixed monetary discount, and rounds manual percentage tax on the discounted amount using the same rule. Document totals sum the rounded lines. These are internal invoices with manually entered tax information.
+
+Document numbers are unique per business and document type. The API accepts a custom number or generates one with a PUR or INV prefix. Posting and cancellation claim the expected status and apply stock changes in the same transaction as the movement records. Failed updates roll back the entire document transition. Cancellation reverses a posted document and preserves its snapshots. Stock history records the document number and ID on each corresponding movement.
+
+Owners and admins manage both contact types and both document types. Employees manage customers and can create and post sales. Accountants can read authorized financial records. Only owners and admins can cancel documents. Purchase costs and purchase documents are restricted to owners, admins and accountants. The dashboard fetches authorized posted totals for the selected business and excludes drafts and cancelled documents.

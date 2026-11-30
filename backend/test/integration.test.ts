@@ -240,6 +240,240 @@ async function catalogueBusiness(send: Send, token: string, name: string, busine
   return { id, request: catalogueRequest(send, token, id) };
 }
 
+type BusinessRequest = ReturnType<typeof catalogueRequest>;
+
+async function transactionVariant(request: BusinessRequest, sku: string, openingStock = "0") {
+  const result = await request("/products", "POST", {
+    name: `Product ${sku}`, unit: "piece",
+    variants: [{ sku, openingStock, purchaseCost: "100.23", sellingPrice: "123.45" }],
+  });
+  assert.equal(result.status, 201);
+  return { productId: result.body.data.id as string, variantId: result.body.data.variants[0].id as string };
+}
+
+async function transactionContact(request: BusinessRequest, kind: "customers" | "suppliers", name: string) {
+  const result = await request("/" + kind, "POST", { name, phone: "+91 99999 99999", email: "fixture@example.test", notes: "Fixture" });
+  assert.equal(result.status, 201);
+  return result.body.data.id as string;
+}
+
+const transactionDate = "2026-11-30";
+
+test("commerce contacts are searchable, isolated, role-scoped and archived with historical references", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "commerce-owner");
+  const staff = await signedIn(send, "commerce-staff");
+  const ownerBusiness = await catalogueBusiness(send, owner.token, "Commerce managers", "RETAIL");
+  const staffBusiness = await catalogueBusiness(send, staff.token, "Commerce separate", "RETAIL");
+  const employee = catalogueRequest(send, staff.token, ownerBusiness.id);
+  const main = ownerBusiness.request;
+  const customerId = await transactionContact(main, "customers", "Historical customer");
+  const supplierId = await transactionContact(main, "suppliers", "Historical supplier");
+  const secondSupplier = await transactionContact(staffBusiness.request, "suppliers", "Other supplier");
+  const { variantId } = await transactionVariant(main, "SECURE-COMMERCE", "5");
+  const outsideVariant = await transactionVariant(staffBusiness.request, "SECURE-COMMERCE", "5");
+  const line = { variantId, quantity: "1", unitPrice: "123.45" };
+  const purchase = { supplierId, date: transactionDate, items: [line] };
+  const sale = { number: "SHARED-NUMBER", customerId, date: transactionDate, items: [line] };
+  assert.equal((await employee("/customers")).status, 404);
+  assert.equal((await staffBusiness.request("/customers/" + customerId)).status, 404);
+  assert.equal((await send(`/businesses/${ownerBusiness.id}/customers`, { name: "Untrusted" }, {
+    method: "POST", headers: {
+      cookie: "token=" + owner.token, origin: "https://example.test", "content-type": "application/json",
+    },
+  })).status, 403);
+  assert.equal((await main("/purchases", "POST", { ...purchase, supplierId: secondSupplier })).status, 404);
+  assert.equal((await main("/sales", "POST", { ...sale, items: [{ ...line, variantId: outsideVariant.variantId }] })).status, 404);
+  assert.equal((await staffBusiness.request("/sales", "POST", {
+    number: sale.number, date: transactionDate, items: [{ ...line, variantId: outsideVariant.variantId }],
+  })).status, 201);
+  const search = await main("/customers?q=Historical&page=1&pageSize=1");
+  assert.equal(search.status, 200);
+  assert.equal(search.body.pagination.total, 1);
+  assert.equal(search.body.data[0].id, customerId);
+  assert.equal((await main("/customers/" + customerId, "PATCH", { address: "Fixture Lane" })).body.data.address, "Fixture Lane");
+
+  const membershipKey = { userId_businessId: { userId: staff.user.id, businessId: ownerBusiness.id } };
+  await prisma.businessMember.create({ data: { businessId: ownerBusiness.id, userId: staff.user.id, role: "EMPLOYEE" } });
+  const secondCustomer = await transactionContact(employee, "customers", "Counter customer");
+  assert.equal((await employee("/customers/" + secondCustomer)).status, 200);
+  assert.equal((await employee("/suppliers")).status, 403);
+  assert.equal((await employee("/purchases")).status, 403);
+  assert.equal((await employee("/purchases", "POST", purchase)).status, 403);
+  const summary = await employee("/transactions/summary");
+  assert.equal(summary.status, 200);
+  assert.ok(!Object.hasOwn(summary.body.data, "purchaseTotal"));
+  const invoice = await employee("/sales", "POST", sale);
+  assert.equal(invoice.status, 201);
+  const invoicePath = "/sales/" + invoice.body.data.id;
+  assert.equal((await staffBusiness.request(invoicePath)).status, 404);
+  assert.equal((await employee(invoicePath + "/post", "POST", {})).status, 200);
+  assert.ok(!JSON.stringify(invoice.body).includes("purchaseCost"));
+  assert.equal((await employee(invoicePath + "/cancel", "POST", {})).status, 403);
+  const receipt = await main("/purchases", "POST", purchase);
+  assert.equal(receipt.status, 201);
+  const receiptPath = "/purchases/" + receipt.body.data.id;
+  assert.equal((await main(receiptPath + "/post", "POST", {})).status, 200);
+
+  await prisma.businessMember.update({ where: membershipKey, data: { role: "ACCOUNTANT" } });
+  assert.equal((await employee(receiptPath)).status, 200);
+  assert.ok(Object.hasOwn((await employee("/transactions/summary")).body.data, "purchaseTotal"));
+  assert.equal((await employee("/customers/" + customerId, "PATCH", { name: "Forbidden change" })).status, 403);
+  assert.equal((await employee("/sales", "POST", sale)).status, 403);
+  assert.equal((await employee(receiptPath + "/cancel", "POST", {})).status, 403);
+  await prisma.businessMember.update({ where: membershipKey, data: { role: "ADMIN" } });
+  assert.equal((await employee("/customers/" + customerId, "PATCH", { name: "Renamed customer" })).status, 200);
+  assert.equal((await employee("/suppliers/" + supplierId, "PATCH", { name: "Renamed supplier" })).status, 200);
+  assert.equal((await employee("/customers/" + customerId, "DELETE")).status, 200);
+  assert.equal((await employee("/suppliers/" + supplierId, "DELETE")).status, 200);
+  assert.equal((await main("/customers?active=false")).body.data[0].active, false);
+  assert.equal((await main(invoicePath)).body.data.partyName, "Historical customer");
+  assert.equal((await main(receiptPath)).body.data.partyName, "Historical supplier");
+  assert.equal((await main("/sales", "POST", sale)).status, 404);
+  assert.equal((await main("/purchases", "POST", purchase)).status, 404);
+});
+
+test("commerce computes rounded Decimal totals, snapshots catalogue data and reverses posted stock", async t => {
+  const send = await start(t);
+  const { token } = await signedIn(send, "commerce-money");
+  const { id: businessId, request } = await catalogueBusiness(send, token, "Commerce amounts", "RETAIL");
+  const supplierId = await transactionContact(request, "suppliers", "Wholesale");
+  const first = await transactionVariant(request, "MONEY-FIRST");
+  const second = await transactionVariant(request, "MONEY-SECOND");
+  const stock = async (variantId: string) => (await prisma.productVariant.findUniqueOrThrow({
+    where: { id: variantId }, select: { currentStock: true },
+  })).currentStock.toString();
+  const items = [
+    { variantId: first.variantId, quantity: "1.125", unitPrice: "10.27", discount: "0.23", taxRate: "9", taxName: "Manual tax" },
+    { variantId: second.variantId, quantity: "2.010", unitPrice: "3.50", discount: "0.05", taxRate: "12.5" },
+  ];
+  const draft = await request("/purchases", "POST", { supplierId, date: transactionDate, items });
+  assert.equal(draft.status, 201);
+  const receipt = draft.body.data;
+  const receiptPath = "/purchases/" + receipt.id;
+  assert.equal(receipt.status, "DRAFT");
+  for (const [key, amount] of Object.entries({ subtotal: "18.59", discount: "0.28", tax: "1.89", total: "20.2" })) {
+    assert.equal(receipt[key], amount, `Rounded purchase ${key}`);
+  }
+  assert.equal(await stock(first.variantId), "0");
+  assert.equal(await prisma.stockMovement.count({ where: { businessId } }), 0);
+  const draftEdit = await request(receiptPath, "PATCH", { notes: "Purchase draft revised" });
+  assert.equal(draftEdit.status, 200);
+  assert.equal(draftEdit.body.data.notes, "Purchase draft revised");
+  assert.equal(draftEdit.body.data.status, "DRAFT");
+  assert.equal((await request(receiptPath, "PATCH", { subtotal: "9999", status: "POSTED" })).status, 400);
+  assert.equal(await prisma.stockMovement.count({ where: { businessId } }), 0);
+  const posting = await Promise.all([
+    request(receiptPath + "/post", "POST", {}), request(receiptPath + "/post", "POST", {}),
+  ]);
+  assert.deepEqual(posting.map(result => result.status).sort(), [200, 409]);
+  assert.equal(await stock(first.variantId), "1.125");
+  assert.equal(await stock(second.variantId), "2.01");
+  assert.equal((await request(receiptPath, "PATCH", { notes: "Forbidden edit" })).status, 409);
+  assert.equal((await request(receiptPath, "DELETE")).status, 404);
+  const posted = await request("/purchases?status=POSTED&page=1&pageSize=1&q=" + encodeURIComponent(receipt.number));
+  assert.equal(posted.status, 200);
+  assert.equal(posted.body.pagination.total, 1);
+  assert.equal(posted.body.data[0].id, receipt.id);
+  assert.equal((await request("/transactions/summary")).body.data.purchaseTotal, "20.2");
+  const sale = await request("/sales", "POST", {
+    date: transactionDate, items: [{ variantId: first.variantId, quantity: "0.125", unitPrice: "19.99" }],
+  });
+  assert.equal(sale.status, 201);
+  const salePath = "/sales/" + sale.body.data.id;
+  assert.equal(sale.body.data.customerId, null);
+  assert.equal(await stock(first.variantId), "1.125");
+  assert.equal((await request(salePath + "/post", "POST", {})).status, 200);
+  assert.equal((await request("/transactions/summary")).body.data.salesTotal, "2.5");
+  assert.equal(await stock(first.variantId), "1");
+
+  assert.equal((await request("/products/" + first.productId, "PATCH", { name: "Updated catalogue name" })).status, 200);
+  assert.equal((await request(`/products/${first.productId}/variants/${first.variantId}`, "PATCH", {
+    sku: "NEW-SKU", sellingPrice: "11.01",
+  })).status, 200);
+  const savedItems = (await request(receiptPath)).body.data.items;
+  const snapshot = savedItems.find((item: { variantId: string }) => item.variantId === first.variantId);
+  assert.equal(snapshot.productName, "Product MONEY-FIRST");
+  assert.equal(snapshot.sku, "MONEY-FIRST");
+  assert.equal(snapshot.unitPrice, "10.27");
+  assert.equal(snapshot.taxRate, "9");
+  assert.equal(snapshot.taxName, "Manual tax");
+  assert.equal((await request("/products/" + first.productId, "DELETE")).status, 200);
+  assert.equal((await request(salePath + "/cancel", "POST", {})).status, 200);
+  assert.equal((await request(salePath + "/cancel", "POST", {})).status, 409);
+  assert.equal(await stock(first.variantId), "1.125");
+  assert.equal((await request(receiptPath + "/cancel", "POST", {})).status, 200);
+  assert.equal(await stock(first.variantId), "0");
+  assert.equal(await stock(second.variantId), "0");
+  const movements = await prisma.stockMovement.findMany({ where: { businessId }, orderBy: { position: "asc" } });
+  assert.deepEqual(movements.filter(row => row.variantId === first.variantId).map(row => row.type),
+    ["PURCHASE", "SALE", "SALE_RETURN", "PURCHASE_RETURN"]);
+  assert.deepEqual(movements.filter(row => row.variantId === first.variantId).map(row => row.balanceAfter.toString()),
+    ["1.125", "1", "1.125", "0"]);
+  assert.deepEqual((await request("/transactions/summary")).body.data, { salesTotal: "0", purchaseTotal: "0" });
+});
+
+test("commerce prevents concurrent number collisions and overselling across separate invoices", async t => {
+  const send = await start(t);
+  const { token } = await signedIn(send, "commerce-concurrency");
+  const { id: businessId, request } = await catalogueBusiness(send, token, "Commerce concurrency", "RETAIL");
+  const { variantId } = await transactionVariant(request, "CONCURRENT-SALE", "5");
+  const payload = {
+    date: transactionDate, items: [{ variantId, quantity: "4", unitPrice: "100" }],
+  };
+  const duplicateRequests = await Promise.all([
+    request("/sales", "POST", { ...payload, number: "SALE-001" }),
+    request("/sales", "POST", { ...payload, number: "SALE-001" }),
+  ]);
+  assert.deepEqual(duplicateRequests.map(result => result.status).sort(), [201, 409]);
+  const successful = duplicateRequests.find(result => result.status === 201)!;
+  const generated = await Promise.all([request("/sales", "POST", payload), request("/sales", "POST", payload)]);
+  assert.ok(generated.every(result => result.status === 201));
+  assert.notEqual(generated[0].body.data.number, generated[1].body.data.number);
+  const firstPath = "/sales/" + successful.body.data.id;
+  const secondPath = "/sales/" + generated[0].body.data.id;
+  const posts = await Promise.all(
+    [firstPath, secondPath].map(path => request(path + "/post", "POST", {}))
+  );
+  assert.deepEqual(posts.map(result => result.status).sort(), [200, 409]);
+  const final = await prisma.productVariant.findUniqueOrThrow({ where: { id: variantId } });
+  assert.equal(final.currentStock.toString(), "1");
+  assert.equal(await prisma.stockMovement.count({ where: { businessId, type: "SALE" } }), 1);
+  const documents = await Promise.all([request(firstPath), request(secondPath)]);
+  assert.deepEqual(documents.map(result => result.body.data.status).sort(), ["DRAFT", "POSTED"]);
+});
+
+test("commerce rolls back earlier line effects on failed posting and failed cancellation", async t => {
+  const send = await start(t);
+  const { token } = await signedIn(send, "commerce-rollback");
+  const { id: businessId, request } = await catalogueBusiness(send, token, "Commerce rollback", "RETAIL");
+  const variants = await Promise.all([transactionVariant(request, "ROLL-A"), transactionVariant(request, "ROLL-B")]);
+  const [first, last] = variants.map(item => item.variantId).sort();
+  const supplierId = await transactionContact(request, "suppliers", "Rollback supplier");
+  const lines = [first, last].map(variantId => ({ variantId, quantity: "5", unitPrice: "10" }));
+  const receipt = await request("/purchases", "POST", { date: transactionDate, supplierId, items: lines });
+  assert.equal(receipt.status, 201);
+  const receiptPath = "/purchases/" + receipt.body.data.id;
+  assert.equal((await request(receiptPath + "/post", "POST", {})).status, 200);
+  const overdraw = await request("/sales", "POST", {
+    date: transactionDate, items: [lines[0], { ...lines[1], quantity: "6" }],
+  });
+  assert.equal(overdraw.status, 201);
+  const failedSalePath = "/sales/" + overdraw.body.data.id;
+  assert.equal((await request(failedSalePath + "/post", "POST", {})).status, 409);
+  assert.equal((await request(failedSalePath)).body.data.status, "DRAFT");
+  assert.equal(await prisma.stockMovement.count({ where: { businessId, type: "SALE" } }), 0);
+  const oneSale = await request("/sales", "POST", { date: transactionDate, items: [{ ...lines[1], quantity: "1" }] });
+  assert.equal(oneSale.status, 201);
+  assert.equal((await request(`/sales/${oneSale.body.data.id}/post`, "POST", {})).status, 200);
+  assert.equal((await request(receiptPath + "/cancel", "POST", {})).status, 409);
+  assert.equal((await request(receiptPath)).body.data.status, "POSTED");
+  assert.equal(await prisma.stockMovement.count({ where: { businessId, type: "PURCHASE_RETURN" } }), 0);
+  const balance = async (id: string) => (await prisma.productVariant.findUniqueOrThrow({ where: { id } })).currentStock.toString();
+  assert.equal(await balance(first), "5");
+  assert.equal(await balance(last), "4");
+});
+
 test("catalogue creates retail defaults and clothing variants, with business-scoped SKUs and normalized combinations", async t => {
   const send = await start(t);
   const { token } = await signedIn(send, "catalogue-owner");

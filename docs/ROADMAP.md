@@ -11,8 +11,8 @@
 | CAF-007 | Dashboard layout and shared UI | Implemented and verified locally |
 | CAF-008 | Product catalogue and variants | Implemented and verified locally |
 | CAF-009 | Inventory | Implemented and verified locally |
-| CAF-010 | Customers and suppliers | Planned |
-| CAF-011 | Purchases, sales and invoices | Planned |
+| CAF-010 | Customers and suppliers | Implemented and verified locally |
+| CAF-011 | Purchases, sales and invoices | Implemented and verified locally |
 | CAF-012 | Payments and expenses | Planned |
 | CAF-013 | Financial analytics | Planned |
 | CAF-014 | GST and compliance assistance | Planned |

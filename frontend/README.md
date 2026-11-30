@@ -30,3 +30,5 @@ For development use the same hostname for the frontend and backend. Configure th
 Run npm run test:e2e with TEST_DATABASE_URL set privately to the dedicated local caflow_test database, local Chrome installed, both production builds available, and ports 3000 and 5000 free. The runner starts both services and removes its synthetic account afterward.
 
 Run `npm run test:e2e -- --catalogue` with the same setup for the focused catalogue and inventory smoke check. It creates a product, records stock, checks movement history and switches between synthetic businesses.
+
+Run `npm run test:e2e -- --transactions` for the focused supplier, purchase and sales smoke check. It uses the same disposable database guard and removes its synthetic businesses afterward.

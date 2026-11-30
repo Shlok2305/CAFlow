@@ -13,6 +13,7 @@ type Movement = {
   type: StockMovementType;
   delta: Prisma.Decimal;
   reason: string;
+  allowArchivedForReversal?: boolean;
 };
 
 export const movementSelect = {
@@ -23,7 +24,7 @@ export const movementSelect = {
 
 /** Call with the transaction client for the enclosing business operation. */
 export async function recordStockMovement(tx: Prisma.TransactionClient, movement: Movement) {
-  const { businessId, variantId, actorId, type, delta, reason } = movement;
+  const { businessId, variantId, actorId, type, delta, reason, allowArchivedForReversal } = movement;
   if (!delta.isFinite() || delta.decimalPlaces() > 3 || delta.abs().gt(maximumStock) || delta.isZero()
     || (additions.has(type) && delta.isNegative()) || (deductions.has(type) && delta.isPositive())) {
     throw new AppError("Invalid stock movement quantity", 400);
@@ -32,7 +33,8 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, movement
     id: variantId,
     businessId,
     product: {
-      active: true,
+      active: allowArchivedForReversal && (type === "SALE_RETURN" || type === "PURCHASE_RETURN")
+        ? undefined : true,
       business: { members: { some: { userId: actorId, role: { in: businessPermissions.manageCatalogue } } } },
     },
   };

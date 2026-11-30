@@ -28,6 +28,8 @@ const password = randomUUID() + "Aa1!";
 const name = "Browser Test";
 const origin = "http://localhost:3000";
 const catalogueOnly = process.argv.includes("--catalogue");
+const transactionsOnly = process.argv.includes("--transactions");
+const focusedRun = catalogueOnly || transactionsOnly;
 const children = [];
 let verified = false;
 let browser;
@@ -44,7 +46,7 @@ async function launch(cwd, args, port, env, path) {
   throw Error("Test service unavailable: " + port);
 }
 
-async function checkCatalogue(page, screenshots) {
+async function createCatalogueFixture(page) {
   await page.goto(origin + "/products/new");
   await page.getByLabel("Product name", { exact: true }).fill("Canvas Tote");
   await page.getByLabel("SKU", { exact: true }).fill("TOTE-01");
@@ -59,6 +61,10 @@ async function checkCatalogue(page, screenshots) {
   ]);
   assert.equal(created.status(), 201);
   await page.getByRole("heading", { name: "Canvas Tote", exact: true }).waitFor();
+}
+
+async function checkCatalogue(page, screenshots) {
+  await createCatalogueFixture(page);
   await page.goto(origin + "/inventory/adjust");
   const variant = page.locator('select[name="variant"]');
   const option = variant.locator("option").filter({ hasText: "TOTE-01" });
@@ -99,6 +105,76 @@ async function checkCatalogue(page, screenshots) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({path:screenshots+"/inventory-mobile.png"});
 }
+
+async function checkTransactions(page, screenshots) {
+  await createCatalogueFixture(page);
+  const write = async (path, button, status) => {
+    const [response] = await Promise.all([
+      page.waitForResponse(result =>
+        result.request().method() === "POST" && new URL(result.url()).pathname.endsWith(path)),
+      page.getByRole("button", { name: button, exact: true }).click(),
+    ]);
+    assert.equal(response.status(), status, path);
+    return (await response.json()).data;
+  };
+  await page.goto(origin + "/suppliers");
+  await page.getByRole("button", { name: "Add supplier", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Fixture Supplier");
+  await write("/suppliers", "Save supplier", 201);
+  await page.getByRole("row").filter({ hasText: "Fixture Supplier" }).waitFor();
+
+  const createDraft = async (kind, quantity, price) => {
+    await page.goto(origin + "/" + kind + "/new");
+    if (kind === "purchases") await page.locator('select[name="supplierId"]:visible').selectOption({ label: "Fixture Supplier" });
+    const variants = page.locator('select[name="variantId"]:visible');
+    const option = variants.locator("option").filter({ hasText: "TOTE-01" });
+    await option.waitFor({ state: "attached" });
+    await variants.selectOption(await option.getAttribute("value"));
+    await page.getByLabel(/^Quantity/).fill(quantity);
+    await page.getByLabel(/^Unit price/).fill(price);
+    const draft = await write("/" + kind, "Save draft", 201);
+    assert.equal(draft.status, "DRAFT");
+    await page.waitForURL("**/" + kind + "/" + draft.id);
+    return draft;
+  };
+  const purchase = await createDraft("purchases", "4", "80.50");
+  const postedPurchase = await write("/purchases/" + purchase.id + "/post", "Post purchase", 200);
+  assert.equal(postedPurchase.status, "POSTED");
+  assert.equal(Number(postedPurchase.total), 322);
+  const sale = await createDraft("sales", "2", "149.99");
+  const postedSale = await write("/sales/" + sale.id + "/post", "Post sale", 200);
+  assert.equal(postedSale.status, "POSTED");
+  assert.equal(Number(postedSale.total), 299.98);
+  await page.getByText("Document posted.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Print invoice", exact: true }).waitFor();
+  await page.screenshot({ path: screenshots + "/sales-detail.png", fullPage: true });
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.getByRole("button", { name: "Print invoice", exact: true }).isVisible(), false);
+  assert.equal(await page.locator(".print-invoice").isVisible(), true);
+  await page.screenshot({ path: screenshots + "/sales-invoice.png", fullPage: true });
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("button", { name: "Cancel document", exact: true }).click();
+  const cancelled = await write("/sales/" + sale.id + "/cancel", "Confirm cancellation", 200);
+  assert.equal(cancelled.status, "CANCELLED");
+
+  await page.goto(origin + "/inventory");
+  const stockRow = page.getByRole("row").filter({ hasText: "TOTE-01" });
+  await stockRow.getByText("9 piece", { exact: true }).waitFor();
+  await page.goto(origin + "/dashboard");
+  await page.getByRole("link", { name: /Posted purchases ₹322\.00/ }).waitFor();
+  await page.getByRole("link", { name: /Posted sales ₹0\.00/ }).waitFor();
+  await page.goto(origin + "/purchases");
+  await page.getByRole("row").filter({ hasText: purchase.number }).waitFor();
+  const [otherPurchases] = await Promise.all([
+    page.waitForResponse(response =>
+      response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/purchases")),
+    page.getByLabel("Switch business").selectOption({ label: "Clothing Studio" }),
+  ]);
+  assert.equal(otherPurchases.status(), 200);
+  assert.deepEqual((await otherPurchases.json()).data, []);
+  await page.getByRole("row").filter({ hasText: purchase.number }).waitFor({ state: "hidden" });
+}
+
 try {
   await db.connect();
   const result = await db.query("SELECT current_database()='caflow_test' AND current_schema()='public' AND (inet_server_addr() <<= inet '127.0.0.0/8' OR inet_server_addr()=inet '::1') AS ok");
@@ -123,12 +199,15 @@ try {
   page.on("requestfailed", req => failures.push(
     `${req.method()} ${new URL(req.url()).pathname} ${req.failure()?.errorText}`
   ));
-  const screenshots = fileURLToPath(new URL(catalogueOnly ? "../../out/caf009/" : "../../out/caf005/",import.meta.url));
+  const screenshots = fileURLToPath(new URL(
+    transactionsOnly ? "../../out/caf011/" : catalogueOnly ? "../../out/caf009/" : "../../out/caf005/",
+    import.meta.url
+  ));
   await mkdir(screenshots,{recursive:true});
   await page.goto(origin);
   await page.screenshot({path:screenshots+"/home.png"});
   await page.goto(origin+"/register");
-  if (!catalogueOnly) {
+  if (!focusedRun) {
     await page.getByRole("button",{name:"Create account",exact:true}).click();
     assert.equal(new URL(page.url()).pathname,"/register");
   }
@@ -143,7 +222,7 @@ try {
     await page.getByRole("button",{name:"Log in",exact:true}).click();
   };
   await page.getByRole("heading",{name:"Welcome back"}).waitFor();
-  if (!catalogueOnly) {
+  if (!focusedRun) {
     const rejected=page.waitForResponse(r=>r.url().endsWith("/auth/login") && r.request().method()==="POST");
     const [invalidResponse] = await Promise.all([rejected, login("WrongPassword1")]);
     assert.equal(invalidResponse.status(),401);
@@ -165,7 +244,9 @@ try {
   const switcher = page.getByLabel("Switch business");
   await switcher.selectOption({ label: "Corner Retail" });
   await page.getByRole("heading", { name: "Corner Retail", exact: true }).waitFor();
-  if (catalogueOnly) {
+  if (transactionsOnly) {
+    await checkTransactions(page, screenshots);
+  } else if (catalogueOnly) {
     await checkCatalogue(page, screenshots);
   } else {
     await page.getByRole("link", { name: "Open business settings" }).click();

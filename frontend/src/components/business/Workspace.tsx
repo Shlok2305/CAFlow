@@ -7,15 +7,20 @@ import Brand from "@/components/Brand";
 import { useAuth } from "@/components/AuthProvider";
 import { BusinessProvider, roleLabels, typeLabels, useBusiness } from "./BusinessProvider";
 
-const upcoming = ["Sales", "Purchases", "Customers", "Suppliers",
-  "Expenses", "Reports", "GST and Compliance", "AI Assistant"];
+const upcoming = ["Expenses", "Reports", "GST and Compliance", "AI Assistant"];
+const tradeLinks = [
+  ["/sales", "Sales"], ["/purchases", "Purchases"], ["/customers", "Customers"], ["/suppliers", "Suppliers"],
+] as const;
 
-function Navigation({ close }: { close?: () => void }) {
+function Navigation({ close, hideCostRoutes }: { close?: () => void; hideCostRoutes: boolean }) {
   const current = usePathname();
   return <nav className="workspace-nav" aria-label="Workspace navigation">
     <Link href="/dashboard" onClick={close} aria-current={current === "/dashboard" ? "page" : undefined}>Overview</Link>
     <Link href="/products" onClick={close} aria-current={current.startsWith("/products") ? "page" : undefined}>Products</Link>
     <Link href="/inventory" onClick={close} aria-current={current.startsWith("/inventory") ? "page" : undefined}>Inventory</Link>
+    {tradeLinks.filter(([href]) => !hideCostRoutes || (href !== "/purchases" && href !== "/suppliers"))
+      .map(([href, title]) => <Link key={href} href={href} onClick={close}
+        aria-current={current.startsWith(href) ? "page" : undefined}>{title}</Link>)}
     <span className="nav-label">Coming soon</span>
     <ul>{upcoming.map(label => <li key={label}>{label}</li>)}</ul>
     <Link href="/settings" onClick={close} aria-current={current === "/settings" ? "page" : undefined}>Settings</Link>
@@ -54,7 +59,7 @@ function WorkspaceShell({ children, name, email }: { children: ReactNode; name: 
   return <div className={active ? `business-shell${collapsed ? " is-collapsed" : ""}` : "business-shell no-sidebar"}>
     {active && <aside id="business-sidebar" className="business-sidebar" inert={collapsed}>
       <Brand />
-      <Navigation />
+      <Navigation hideCostRoutes={active.role === "EMPLOYEE"} />
     </aside>}
     <div className="business-main">
       <header className="business-header">
@@ -74,6 +79,8 @@ function WorkspaceShell({ children, name, email }: { children: ReactNode; name: 
                 select(event.target.value);
                 if (/^\/products\/[^/]+(?:\/edit)?$/.test(pathname) &&
                   !["/products/new", "/products/categories"].includes(pathname)) router.replace("/products");
+                const tradePage = /^\/(sales|purchases)\/(?!new$)[^/]+$/.exec(pathname);
+                if (tradePage) router.replace(`/${tradePage[1]}`);
               }}>
                 {businesses.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
               </select>
@@ -90,7 +97,7 @@ function WorkspaceShell({ children, name, email }: { children: ReactNode; name: 
       </header>
       {active && <dialog ref={drawer} className="business-drawer" aria-label="Workspace menu">
         <div className="drawer-header"><Brand /><button className="shell-button" onClick={() => drawer.current?.close()}>Close</button></div>
-        <Navigation close={() => drawer.current?.close()} />
+        <Navigation close={() => drawer.current?.close()} hideCostRoutes={active.role === "EMPLOYEE"} />
       </dialog>}
       <main className="business-content">
         {logoutError && <p role="alert" className="notice error">Logout could not be confirmed. Try again.</p>}
