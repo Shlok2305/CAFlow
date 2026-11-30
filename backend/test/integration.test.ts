@@ -335,6 +335,84 @@ test("customer payments settle posted invoices exactly and serialize competing f
   assert.equal(final.paidAmount, pay.status === 201 ? "3.10" : "0.00");
 });
 
+test("supplier payments serialize settlement and cancellation within the authorized business", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "supplier-payment-owner");
+  const staff = await signedIn(send, "supplier-payment-staff");
+  const { id, request } = await catalogueBusiness(send, owner.token, "Supplier payment fixtures", "RETAIL");
+  const other = await catalogueBusiness(send, staff.token, "Separate supplier payment fixtures", "RETAIL");
+  const staffRequest = catalogueRequest(send, staff.token, id);
+  const { variantId } = await transactionVariant(request, "SUPPLIER-PAYMENTS");
+  const supplierId = await transactionContact(request, "suppliers", "Supplier payment fixture");
+  const createPurchase = async () => {
+    const draft = await request("/purchases", "POST", {
+      supplierId, date: transactionDate, items: [{ variantId, quantity: "1", unitPrice: "10.30" }],
+    });
+    assert.equal(draft.status, 201);
+    return "/purchases/" + draft.body.data.id;
+  };
+  const purchase = await createPurchase();
+  const path = purchase + "/payments";
+  const payment = { requestId: randomUUID(), amount: "3.10", date: transactionDate, paymentMethod: "UPI", reference: "Fixture" };
+  assert.equal((await request(path, "POST", payment)).status, 409);
+  assert.equal((await request(purchase + "/post", "POST", {})).status, 200);
+  assert.equal((await request(path)).body.data.paymentStatus, "UNPAID");
+  assert.equal((await staffRequest(path)).status, 404);
+  assert.equal((await other.request(path, "POST", payment)).status, 404);
+  assert.equal((await other.request("/suppliers/" + supplierId + "/balance")).status, 404);
+  assert.equal((await request(path, "POST", { ...payment, amount: "-1" })).status, 400);
+
+  await prisma.businessMember.create({ data: { businessId: id, userId: staff.user.id, role: "EMPLOYEE" } });
+  assert.equal((await staffRequest(path)).status, 403);
+  assert.equal((await staffRequest("/supplier-balances/summary")).status, 403);
+  assert.equal((await staffRequest(path, "POST", payment)).status, 403);
+  const member = { userId_businessId: { userId: staff.user.id, businessId: id } };
+  await prisma.businessMember.update({ where: member, data: { role: "ACCOUNTANT" } });
+  assert.equal((await staffRequest(path)).status, 200);
+  assert.equal((await staffRequest(path, "POST", payment)).status, 403);
+
+  const retry = await Promise.all([request(path, "POST", payment), request(path, "POST", payment)]);
+  assert.deepEqual(retry.map(result => result.status).sort(), [200, 201]);
+  const paymentId = retry[0].body.data.id;
+  const cancelPath = path + "/" + paymentId + "/cancel";
+  assert.equal(retry[1].body.data.id, paymentId);
+  assert.equal(retry[0].body.data.createdBy.id, owner.user.id);
+  assert.equal((await staffRequest(cancelPath, "POST", {})).status, 403);
+  assert.equal((await request(path, "POST", { ...payment, amount: "3.11" })).status, 409);
+  let history = (await request(path)).body.data;
+  assert.equal(history.paymentStatus, "PARTIALLY_PAID");
+  assert.equal(history.paidAmount, "3.10");
+  assert.equal(history.outstanding, "7.20");
+  assert.equal((await request(purchase + "/cancel", "POST", {})).status, 409);
+  assert.equal((await request(path, "POST", { ...payment, requestId: randomUUID(), amount: "7.21" })).status, 409);
+  const competing = await Promise.all([0, 1].map(() => request(path, "POST", {
+    ...payment, requestId: randomUUID(), amount: "7.20",
+  })));
+  assert.deepEqual(competing.map(result => result.status).sort(), [201, 409]);
+  history = (await request(path)).body.data;
+  assert.equal(history.paymentStatus, "PAID");
+  assert.equal(history.payments.length, 2);
+  assert.deepEqual((await staffRequest("/supplier-balances/summary")).body.data,
+    { paidAmount: "10.30", outstanding: "0.00" });
+  await prisma.businessMember.update({ where: member, data: { role: "ADMIN" } });
+  for (const entry of history.payments) {
+    assert.equal((await staffRequest(path + "/" + entry.id + "/cancel", "POST", {})).status, 200);
+  }
+  assert.deepEqual((await request("/suppliers/" + supplierId + "/balance")).body.data,
+    { paidAmount: "0.00", outstanding: "10.30" });
+  assert.equal((await request(purchase + "/cancel", "POST", {})).status, 200);
+  assert.equal((await request(path)).body.data.payments.filter((entry: { cancelledAt: string | null }) => entry.cancelledAt).length, 2);
+
+  const racing = await createPurchase();
+  assert.equal((await request(racing + "/post", "POST", {})).status, 200);
+  const [pay, cancel] = await Promise.all([
+    staffRequest(racing + "/payments", "POST", { ...payment, requestId: randomUUID() }),
+    request(racing + "/cancel", "POST", {}),
+  ]);
+  assert.ok((pay.status === 201 && cancel.status === 409) || (pay.status === 409 && cancel.status === 200));
+  assert.equal((await request(racing + "/payments")).body.data.paidAmount, pay.status === 201 ? "3.10" : "0.00");
+});
+
 test("expenses enforce tenant roles and sum only uncancelled Decimal amounts", async t => {
   const send = await start(t);
   const owner = await signedIn(send, "expense-owner");

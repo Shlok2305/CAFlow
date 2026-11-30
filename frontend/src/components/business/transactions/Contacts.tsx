@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, Pager, query, requestError, ResourceNotice, SectionHeading, useResource } from "../catalogue/client";
-import { CustomerBalance } from "./CustomerPayments";
+import { ContactBalance } from "./Payments";
 
 export type ContactKind = "customers" | "suppliers";
 export type Contact = {
@@ -21,7 +21,7 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("true");
   const [page, setPage] = useState(1);
-  const [expandedCustomers, setExpandedCustomers] = useState<Set<string>>(() => new Set());
+  const [expandedContacts, setExpandedContacts] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<Contact | "new">();
   const [archive, setArchive] = useState<Contact>();
   const [pending, setPending] = useState(false);
@@ -123,7 +123,7 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
           <td>
             <details onToggle={event => {
               const open = event.currentTarget.open;
-              if (kind === "customers") setExpandedCustomers(previous => {
+              setExpandedContacts(previous => {
                 const next = new Set(previous);
                 if (open) next.add(contact.id);
                 else next.delete(contact.id);
@@ -131,8 +131,7 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
               });
             }}>
               <summary>View details</summary><p>{contact.address ?? "No address"}</p><p>{contact.notes ?? "No notes"}</p>
-              {kind === "customers" && expandedCustomers.has(contact.id) &&
-                <CustomerBalance businessId={business.id} customerId={contact.id} />}
+              {expandedContacts.has(contact.id) && <ContactBalance businessId={business.id} contactId={contact.id} party={name} />}
             </details>
             {canEdit && contact.active && <div className="business-actions mt-2">
               <button type="button" className="shell-button" aria-label={`Edit ${contact.name}`} disabled={pending}

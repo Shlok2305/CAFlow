@@ -103,9 +103,16 @@ async function transition(tx: DocumentTx, req: Request, kind: DocumentKind, acti
   if (previous.status === "CANCELLED") throw new AppError("Document is already cancelled", 409);
   await claimDocument(tx, req, kind, previous.status, { status: "CANCELLED", cancelledAt: new Date() });
   // Check after claiming the invoice row. Payment writes hold the same lock.
-  if (kind === "sale" && await tx.customerPayment.findFirst({
-    where: { businessId, invoiceId: previous.id, cancelledAt: null }, select: { id: true },
-  })) throw new AppError("Cancel active customer payments before cancelling this invoice", 409);
+  const activePayment = kind === "sale"
+    ? await tx.customerPayment.findFirst({
+      where: { businessId, invoiceId: previous.id, cancelledAt: null }, select: { id: true },
+    })
+    : await tx.supplierPayment.findFirst({
+      where: { businessId, purchaseId: previous.id, cancelledAt: null }, select: { id: true },
+    });
+  if (activePayment) throw new AppError(kind === "sale"
+    ? "Cancel active customer payments before cancelling this invoice"
+    : "Cancel active supplier payments before cancelling this purchase", 409);
   if (previous.status === "POSTED") await moveDocumentStock(tx, kind, "cancel", businessId, userId, previous);
   return findDocument(tx, req, kind);
 }

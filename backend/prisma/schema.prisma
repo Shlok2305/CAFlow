@@ -32,6 +32,7 @@ model User {
   stockMovements StockMovement[]
   expenses       Expense[]
   customerPayments CustomerPayment[]
+  supplierPayments SupplierPayment[]
 }
 
 model Business {
@@ -265,11 +266,34 @@ model Purchase {
   business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier Supplier       @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: NoAction)
   items    PurchaseItem[]
+  payments SupplierPayment[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
   @@index([businessId, status, date, id])
   @@index([businessId, supplierId])
+}
+
+model SupplierPayment {
+  id            String                @id @default(uuid())
+  businessId    String
+  purchaseId    String
+  requestId     String
+  amount        Decimal               @db.Decimal(18, 2)
+  date          DateTime              @db.Date
+  paymentMethod CustomerPaymentMethod
+  reference     String?
+  notes         String?
+  createdById   String?
+  createdAt     DateTime              @default(now())
+  cancelledAt   DateTime?
+
+  purchase  Purchase @relation(fields: [businessId, purchaseId], references: [businessId, id], onDelete: Cascade)
+  createdBy User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, purchaseId, requestId])
+  @@index([businessId, purchaseId, cancelledAt])
+  @@index([createdById])
 }
 
 model PurchaseItem {

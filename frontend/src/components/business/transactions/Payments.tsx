@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, requestError, ResourceNotice, useResource } from "../catalogue/client";
-import { documentDate, documentMoney, localDate } from "./document";
+import { documentDate, documentMoney, localDate, canWriteDocument, type DocumentKind } from "./document";
 
 const methods = { CASH: "Cash", UPI: "UPI", CARD: "Card", BANK_TRANSFER: "Bank transfer", OTHER: "Other" };
 const statuses = { UNPAID: "Unpaid", PARTIALLY_PAID: "Partially paid", PAID: "Paid" };
@@ -15,26 +15,31 @@ type Payment = {
 };
 type History = Balance & { payments: Payment[]; paymentStatus: keyof typeof statuses };
 
-export function CustomerBalance({ businessId, customerId }: { businessId: string; customerId: string }) {
-  const resource = useResource<Balance>(`${base(businessId)}/customers/${customerId}/balance`);
+type Party = "customer" | "supplier";
+
+export function ContactBalance({ businessId, contactId, party }: {
+  businessId: string; contactId: string; party: Party;
+}) {
+  const resource = useResource<Balance>(`${base(businessId)}/${party}s/${contactId}/balance`);
   return resource.response
     ? <p>Outstanding balance <strong>{documentMoney(resource.response.data.outstanding)}</strong></p>
     : <ResourceNotice {...resource} />;
 }
 
-export function CustomerBalanceSummary({ businessId }: { businessId: string }) {
-  const resource = useResource<Balance>(`${base(businessId)}/customer-balances/summary`);
+export function BalanceSummary({ businessId, party }: { businessId: string; party: Party }) {
+  const resource = useResource<Balance>(`${base(businessId)}/${party}-balances/summary`);
   if (!resource.response) return <ResourceNotice {...resource} />;
   return <div className="catalogue-metrics trade-metrics"><div className="business-card">
-    <span>Outstanding customer balances</span>
+    <span>{party === "supplier" ? "Outstanding supplier payables" : "Outstanding customer balances"}</span>
     <strong>{documentMoney(resource.response.data.outstanding)}</strong>
   </div></div>;
 }
 
-export function CustomerPayments({ business, invoiceId, posted }: {
-  business: BusinessSummary; invoiceId: string; posted: boolean;
+export function Payments({ business, documentId, kind, posted }: {
+  business: BusinessSummary; documentId: string; kind: DocumentKind; posted: boolean;
 }) {
-  const path = `${base(business.id)}/sales/${invoiceId}/payments`;
+  const path = `${base(business.id)}/${kind}/${documentId}/payments`;
+  const title = kind === "sales" ? "Customer payments" : "Supplier payments";
   const resource = useResource<History>(path);
   const data = resource.response?.data;
   const [requestId, setRequestId] = useState<string>();
@@ -42,7 +47,7 @@ export function CustomerPayments({ business, invoiceId, posted }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const canCancel = business.role === "OWNER" || business.role === "ADMIN";
-  const canRecord = posted && business.role !== "ACCOUNTANT" && data && data.paymentStatus !== "PAID";
+  const canRecord = posted && canWriteDocument(business, kind) && data && data.paymentStatus !== "PAID";
 
   async function record(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,8 +86,8 @@ export function CustomerPayments({ business, invoiceId, posted }: {
     }
   }
 
-  return <section className="business-card catalogue-panel trade-screen" aria-label="Customer payments">
-    <div className="catalogue-subheading"><h2>Customer payments</h2>
+  return <section className="business-card catalogue-panel trade-screen" aria-label={title}>
+    <div className="catalogue-subheading"><h2>{title}</h2>
       {canRecord && !requestId && <button className="primary" disabled={pending} onClick={() => {
         setRequestId(crypto.randomUUID()); setCancelling(undefined); setError("");
       }}>Record payment</button>}

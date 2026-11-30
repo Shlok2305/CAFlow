@@ -79,7 +79,7 @@ Owners and admins manage both contact types and both document types. Employees m
 
 The tenant's `GET /expenses` search and date range return paginated records and a filtered active total. `GET /expenses/summary` supplies the dashboard total. Both routes sit under `/api/v1/businesses/:businessId` and permit owners, admins and accountants. Owners and admins also create via `POST /expenses`, edit via `PATCH /expenses/:expenseId`, and cancel via `POST /expenses/:expenseId/cancel`.
 
-Amounts use positive two-decimal strings in the API and PostgreSQL Decimal in storage. Dates are calendar dates. The API sets the creator from the authenticated session. Cancellation preserves the row, prevents later edits, and excludes the amount from totals. Recorded payment methods describe expenses. Settlement and payment processing are pending.
+Amounts use positive two-decimal strings in the API and PostgreSQL Decimal in storage. Dates are calendar dates. The API sets the creator from the authenticated session. Cancellation preserves the row, prevents later edits, and excludes the amount from totals. Recorded payment methods describe expenses.
 
 ## Customer payments
 
@@ -87,4 +87,10 @@ Under `/api/v1/businesses/:businessId`, `GET /sales/:id/payments` returns histor
 
 Payment writes lock the invoice row before checking the balance. Invoice cancellation acquires the same row lock and rejects invoices with active payments. Owners, admins and employees can record payments. Owners and admins can cancel them. Accountants can read the history and balances.
 
-`GET /customers/:id/balance` and `GET /customer-balances/summary` total posted invoices linked to customers, less active payments. Walk-in invoices support payments in their own invoice history. Supplier payments remain pending.
+`GET /customers/:id/balance` and `GET /customer-balances/summary` total posted invoices linked to customers, less active payments. Walk-in invoices support payments in their own invoice history.
+
+## Supplier payments
+
+`GET /purchases/:id/payments`, `POST /purchases/:id/payments`, and `POST /purchases/:id/payments/:paymentId/cancel` mirror invoice settlement rules. Posted purchases accept partial or full payments. Owners and admins record and cancel payments, accountants have read-only access, and employees have no access. Purchase cancellation holds the purchase row lock and rejects documents with active payments.
+
+`GET /suppliers/:id/balance` and `GET /supplier-balances/summary` show posted purchase totals less active payments. Both exclude drafts, cancelled purchases and cancelled payments. Payment records describe money already transferred.

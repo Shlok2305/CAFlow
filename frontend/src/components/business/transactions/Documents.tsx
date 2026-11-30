@@ -6,7 +6,7 @@ import api from "@/lib/api";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, Pager, query, requestError, ResourceNotice, SectionHeading, stock, useResource } from "../catalogue/client";
 import { DocumentForm } from "./DocumentForm";
-import { CustomerPayments } from "./CustomerPayments";
+import { Payments } from "./Payments";
 import { canReadTrade, canWriteDocument, documentDate, documentMoney, documentTitle, statuses, type DocumentKind, type TradeDocument } from "./document";
 
 export function TransactionSummary({ business }: { business: BusinessSummary }) {
@@ -160,7 +160,7 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
       {document.notes && <section className="trade-notes"><h3>Notes</h3><p>{document.notes}</p></section>}
       {kind === "sales" && <p className="hint">Internal business document. GST compliance has not been verified.</p>}
     </article>
-    {kind === "sales" && !isDraft && <CustomerPayments business={business} invoiceId={document.id}
+    {!isDraft && <Payments business={business} documentId={document.id} kind={kind}
       posted={!isCancelled} key={document.status} />}
   </>;
 }

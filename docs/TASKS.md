@@ -6,7 +6,7 @@
 - Review proxy trust and shared rate-limit storage before multi-instance deployment. Current counters reset on restart, and distributed or account-targeted attempts can span multiple client IPs.
 - Review an idle timeout before public deployment. Current sessions expire one hour after issuance, regardless of activity. Schedule explicit session maintenance, assess deployment advisories, and provide verified recovery before rollout.
 
-Business onboarding, switching, catalogue, inventory, contacts, purchases, sales, expenses and customer payments are implemented. Supplier payments, reports, GST and AI remain upcoming modules. Sales invoices are internal documents with manually entered tax. Verified GST compliance remains future work. Product images, invitations, ownership transfer and member management remain future work.
+Business onboarding, switching, catalogue, inventory, contacts, purchases, sales, expenses and customer and supplier payments are implemented. Reports, GST and AI remain upcoming modules. Sales invoices are internal documents with manually entered tax. Verified GST compliance remains future work. Product images, invitations, ownership transfer and member management remain future work.
 
 ## Dependency advisories
 
