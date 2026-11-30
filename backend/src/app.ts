@@ -5,6 +5,7 @@ import { frontendOrigin } from "./middleware/trustedOrigin.js";
 import prisma from "./lib/prisma.js";
 import * as authController from "./modules/auth/auth.controller.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createBusinessRouter } from "./modules/business/business.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
@@ -48,6 +49,7 @@ export function createApp() {
 
   // Authentication routes
   app.use("/api/v1/auth", createAuthRouter({ ...authController, authenticate }));
+  app.use("/api/v1/businesses", createBusinessRouter());
 
   // 404 handler for unmatched routes
   app.use(notFoundHandler);

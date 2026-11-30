@@ -22,3 +22,19 @@ The API signs HS256 claims sub (user UUID), jti (session UUID), iat, exp, iss (c
 | POST /logout | Revokes the presented session and clears its cookie. Repeated logout succeeds. A database failure is an error. |
 
 Configure the exact frontend origin in FRONTEND_URL and API base in NEXT_PUBLIC_API_URL. State-changing browser requests require matching Origin, or an absolute Referer with that origin when Origin is absent. OPTIONS preflights and public health reads remain available. Use HTTPS and same-site frontend/API hosts in production. Review reverse-proxy trust and distributed rate limiting for the actual topology.
+
+## Business workspaces
+
+All business routes require an active session. Writes also require the trusted browser origin. Creating a business writes its profile and the authenticated user's OWNER membership in one transaction.
+
+| Route under /api/v1/businesses | Access |
+|---|---|
+| POST / | Any authenticated user |
+| GET / | Businesses and roles for the authenticated user |
+| GET /:businessId | Any member of the requested business |
+| PATCH /:businessId | OWNER or ADMIN of the requested business |
+| GET /:businessId/members | OWNER or ADMIN of the requested business |
+
+Membership middleware checks the authenticated user against the requested business. The database query repeats the membership and role constraints. Nonmembers receive 404 and members without the required permission receive 403. The profile accepts RETAIL or CLOTHING and optional email, phone, address and GST number. GST validation checks the format.
+
+The dashboard, onboarding and settings share a workspace layout. On entry the business provider fetches the user's authorized memberships. A saved business ID is applied only if it appears in that response. Empty membership lists lead to onboarding. Business settings request the selected profile from the API.

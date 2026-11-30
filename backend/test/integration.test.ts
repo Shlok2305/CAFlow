@@ -14,6 +14,7 @@ const secret = randomBytes(32).toString("hex");
 const runId = randomUUID();
 const password = " SyntheticPass123 ";
 const emails = new Set<string>();
+const testBusinesses = new Set<string>();
 let prisma: typeof import("../src/lib/prisma.js").default;
 let createApp: typeof import("../src/app.js").createApp;
 
@@ -69,6 +70,7 @@ before(async () => {
 after(async () => {
   if (!prisma) return;
   try {
+    await prisma.business.deleteMany({ where: { id: { in: [...testBusinesses] } } });
     const where = { email: { in: [...emails] } };
     await prisma.user.deleteMany({ where });
     assert.equal(await prisma.user.count({ where }), 0, "Synthetic fixture cleanup failed");
@@ -221,6 +223,53 @@ const me = (send: Send, token: string) =>
   send("/auth/me", undefined, { headers: { cookie: "token=" + token } });
 const logout = (send: Send, token: string) =>
   send("/auth/logout", {}, { headers: { origin: trusted, cookie: "token=" + token } });
+
+test("businesses create an owner atomically and enforce tenant and role boundaries", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "business-owner");
+  const other = await signedIn(send, "business-other");
+  const request = (token: string, path = "", method = "GET", body?: object, origin = trusted) =>
+    send("/businesses" + path, body, {
+      method, headers: { cookie: "token=" + token, origin, "content-type": "application/json" },
+    });
+  const profile = { name: "Fixture " + runId, businessType: "RETAIL", email: "business@example.test" };
+  assert.equal((await send("/businesses")).status, 401);
+  assert.deepEqual((await request(owner.token)).body.data, []);
+  assert.equal((await request(owner.token, "", "POST", profile, "https://example.test")).status, 403);
+  assert.equal((await request(owner.token, "", "POST", { ...profile, role: "ADMIN" })).status, 400);
+  assert.equal(await prisma.business.count({ where: { name: profile.name } }), 0);
+  const created = await request(owner.token, "", "POST", profile);
+  assert.equal(created.status, 201);
+  const id: string = created.body.data.id;
+  testBusinesses.add(id);
+  const path = "/" + id;
+  const membership = await prisma.businessMember.findUniqueOrThrow({
+    where: { userId_businessId: { userId: owner.user.id, businessId: id } },
+  });
+  assert.equal(membership.role, "OWNER");
+  assert.deepEqual((await request(owner.token)).body.data, [{ id, name: profile.name, businessType: "RETAIL", role: "OWNER" }]);
+  assert.equal((await request(owner.token, path)).body.data.email, profile.email);
+  assert.deepEqual((await request(other.token)).body.data, []);
+  assert.equal((await request(other.token, path)).status, 404);
+  assert.equal((await request(other.token, path, "PATCH", { name: "Forbidden change" })).status, 404);
+  assert.equal((await request(other.token, path + "/members")).status, 404);
+
+  await prisma.businessMember.create({ data: { businessId: id, userId: other.user.id, role: "EMPLOYEE" } });
+  const membershipKey = { userId_businessId: { userId: other.user.id, businessId: id } };
+  for (const role of ["EMPLOYEE", "ACCOUNTANT"] as const) {
+    await prisma.businessMember.update({ where: membershipKey, data: { role } });
+    assert.equal((await request(other.token, path)).body.data.role, role);
+    assert.equal((await request(other.token, path, "PATCH", { name: "Forbidden change" })).status, 403);
+    assert.equal((await request(other.token, path + "/members")).status, 403);
+  }
+  await prisma.businessMember.update({ where: membershipKey, data: { role: "ADMIN" } });
+  assert.equal((await request(other.token, path, "PATCH", { businessType: "CLOTHING" })).body.data.businessType, "CLOTHING");
+  const members = await request(other.token, path + "/members");
+  assert.equal(members.status, 200);
+  assert.deepEqual(members.body.data.map((member: { role: string }) => member.role), ["OWNER", "ADMIN"]);
+  assert.deepEqual(Object.keys(members.body.data[0].user).sort(), ["email", "id", "name"]);
+  assert.equal((await request(owner.token, path, "PATCH", { email: null })).body.data.email, null);
+});
 
 test("current user requires a valid cookie and returns only safe uncached user data", async t => {
   const send = await start(t);

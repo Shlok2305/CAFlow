@@ -7,8 +7,8 @@
 | CAF-003 | Foundation fixes, auth hardening and integration tests | Checkpointed |
 | CAF-004 | Authentication middleware, session lifecycle, logout and security | Implemented and verified locally |
 | CAF-005 | Frontend registration, login and protected pages | Implemented and verified locally |
-| CAF-006 | Business onboarding, switching and role-based access | Planned |
-| CAF-007 | Dashboard layout and shared UI | Planned |
+| CAF-006 | Business onboarding, switching and role-based access | Implemented and verified locally |
+| CAF-007 | Dashboard layout and shared UI | Implemented and verified locally |
 | CAF-008 | Product catalogue and variants | Planned |
 | CAF-009 | Inventory | Planned |
 | CAF-010 | Customers and suppliers | Planned |

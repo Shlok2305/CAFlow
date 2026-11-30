@@ -6,6 +6,8 @@
 - Review proxy trust and shared rate-limit storage before multi-instance deployment. Current counters reset on restart, and distributed or account-targeted attempts can span multiple client IPs.
 - Review an idle timeout before public deployment. Current sessions expire one hour after issuance, regardless of activity. Schedule explicit session maintenance, assess deployment advisories, and provide verified recovery before rollout.
 
+Business onboarding, switching and the dashboard shell are implemented. The product, inventory, sales, purchases, customers, suppliers, expenses, reports, GST and AI navigation entries indicate upcoming modules. Invitations, ownership transfer and member management remain future work.
+
 ## Dependency advisories
 
 Full and production-only npm audits both report the following pinned dependencies. Public deployment requires a patch review and repeat audit.

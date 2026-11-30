@@ -52,6 +52,10 @@ try {
   await launch(frontend, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","3000"], 3000, process.env, "/");
   browser = await chromium.launch({ channel:"chrome", headless:true });
   const page = await browser.newPage({viewport:{width:1280,height:850}});
+  await page.context().route("**/*", route => {
+    const requestOrigin = new URL(route.request().url()).origin;
+    return [origin, "http://localhost:5000"].includes(requestOrigin) ? route.continue() : route.abort();
+  });
   const errors = [];
   page.setDefaultTimeout(8000); page.on("pageerror", e => errors.push(e.name));
   const consoleErrors = [];
@@ -59,7 +63,9 @@ try {
     if (msg.type() === "error") consoleErrors.push(msg.text().match(/\b[45]\d\d\b/)?.[0] ?? "other");
   });
   const failures = [];
-  page.on("requestfailed", req => failures.push(new URL(req.url()).pathname));
+  page.on("requestfailed", req => failures.push(
+    `${req.method()} ${new URL(req.url()).pathname} ${req.failure()?.errorText}`
+  ));
   const screenshots = fileURLToPath(new URL("../../out/caf005/",import.meta.url));
   await mkdir(screenshots,{recursive:true});
   await page.goto(origin);
@@ -83,10 +89,44 @@ try {
   assert.equal(invalidResponse.status(),401);
   await page.screenshot({path:screenshots+"/login.png"});
   await login(password);
+  await page.waitForURL("**/onboarding");
+  await page.getByRole("heading", { name: "Set up your business" }).waitFor();
+  const createBusiness = async (businessName, type) => {
+    await page.getByLabel("Business name").fill(businessName);
+    await page.getByLabel("Business type").selectOption(type);
+    await page.getByRole("button", { name: "Create business" }).click();
+    await page.waitForURL("**/dashboard");
+    await page.getByRole("heading", { name: businessName, exact: true }).waitFor();
+  };
+  await createBusiness("Corner Retail", "RETAIL");
+  await page.getByRole("link", { name: "Add business" }).click();
+  await createBusiness("Clothing Studio", "CLOTHING");
+  const switcher = page.getByLabel("Switch business");
+  await switcher.selectOption({ label: "Corner Retail" });
+  await page.getByRole("heading", { name: "Corner Retail", exact: true }).waitFor();
+  await page.getByRole("link", { name: "Open business settings" }).click();
+  await page.getByRole("heading", { name: "Business settings", exact: true }).waitFor();
+  await page.locator('input[name="name"]:visible').fill("Corner Market");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("Business profile saved.").waitFor();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Hide navigation" }).click();
+  await page.getByRole("button", { name: "Show navigation" }).click();
+  await page.setViewportSize({width:390,height:850});
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("heading", { name: "Business settings" }).waitFor();
+  await page.setViewportSize({width:1280,height:850});
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.waitForURL("**/dashboard");
   await page.getByText(name,{exact:false}).first().waitFor();
+  await switcher.selectOption({ label: "Clothing Studio" });
   await page.reload();
-  await page.getByRole("button",{name:"Log out"}).waitFor();
+  await page.getByRole("heading", { name: "Clothing Studio", exact: true }).waitFor();
+  await page.evaluate(() => localStorage.setItem("caflow-selected-business", crypto.randomUUID()));
+  await page.reload();
+  await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   const meRoute = "**/api/v1/auth/me";
@@ -120,12 +160,24 @@ try {
   await page.reload();
   await page.waitForURL("**/login**");
   assert.deepEqual(errors,[]);
-  console.log("Browser journey passed. Console error categories:", [...new Set(consoleErrors)], "failed request paths:", [...new Set(failures)]);
+  console.log("Browser journey passed. Console error categories:", [...new Set(consoleErrors)], "failed requests:", [...new Set(failures)]);
+} catch (error) {
+  if (browser) {
+    const page = browser.contexts()[0]?.pages()[0];
+    if (page) console.log("Visible headings at failure:", await page.getByRole("heading").allTextContents());
+  }
+  throw error;
 } finally {
   await browser?.close();
   for(const child of children.reverse()) if(child.exitCode===null && child.signalCode===null){
     const stopped=once(child,"exit"); child.kill(); await stopped;
   }
-  if(verified) await db.query('DELETE FROM "User" WHERE email=$1',[email]);
+  if(verified) {
+    await db.query(`DELETE FROM "Business" WHERE id IN (
+      SELECT bm."businessId" FROM "BusinessMember" bm JOIN "User" u ON u.id=bm."userId"
+      WHERE u.email=$1 AND bm.role='OWNER'
+    )`, [email]);
+    await db.query('DELETE FROM "User" WHERE email=$1',[email]);
+  }
   await db.end();
 }
