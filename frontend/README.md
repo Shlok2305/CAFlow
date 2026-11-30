@@ -28,3 +28,5 @@ Open /register to create an account and /login to sign in. The dashboard verifie
 For development use the same hostname for the frontend and backend. Configure the exact frontend origin on the API for credentialed CORS and trusted-origin validation. Production requires HTTPS and a same-site deployment for the current cookie policy.
 
 Run npm run test:e2e with TEST_DATABASE_URL set privately to the dedicated local caflow_test database, local Chrome installed, both production builds available, and ports 3000 and 5000 free. The runner starts both services and removes its synthetic account afterward.
+
+Run `npm run test:e2e -- --catalogue` with the same setup for the focused catalogue and inventory smoke check. It creates a product, records stock, checks movement history and switches between synthetic businesses.

@@ -27,6 +27,7 @@ const email = `browser-${randomUUID()}@example.test`;
 const password = randomUUID() + "Aa1!";
 const name = "Browser Test";
 const origin = "http://localhost:3000";
+const catalogueOnly = process.argv.includes("--catalogue");
 const children = [];
 let verified = false;
 let browser;
@@ -41,6 +42,62 @@ async function launch(cwd, args, port, env, path) {
     await delay(150);
   }
   throw Error("Test service unavailable: " + port);
+}
+
+async function checkCatalogue(page, screenshots) {
+  await page.goto(origin + "/products/new");
+  await page.getByLabel("Product name", { exact: true }).fill("Canvas Tote");
+  await page.getByLabel("SKU", { exact: true }).fill("TOTE-01");
+  await page.getByLabel(/^Purchase cost/).fill("80.50");
+  await page.getByLabel("Selling price", { exact: true }).fill("149.99");
+  await page.getByLabel("Opening stock", { exact: true }).fill("5");
+  await page.getByLabel("Low-stock threshold", { exact: true }).fill("8");
+  const [created] = await Promise.all([
+    page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/products")),
+    page.getByRole("button", { name: "Create product", exact: true }).click(),
+  ]);
+  assert.equal(created.status(), 201);
+  await page.getByRole("heading", { name: "Canvas Tote", exact: true }).waitFor();
+  await page.goto(origin + "/inventory/adjust");
+  const variant = page.locator('select[name="variant"]');
+  const option = variant.locator("option").filter({ hasText: "TOTE-01" });
+  await option.waitFor({ state: "attached" });
+  await variant.selectOption(await option.getAttribute("value"));
+  await page.locator('select[name="type"]').selectOption("ADJUSTMENT");
+  await page.locator('input[name="quantity"]').fill("3");
+  await page.getByLabel("Reason", { exact: true }).fill("Browser fixture stock receipt");
+  const [recorded] = await Promise.all([
+    page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/inventory/movements")),
+    page.getByRole("button", { name: "Record movement", exact: true }).click(),
+  ]);
+  assert.equal(recorded.status(), 201);
+  assert.equal(Number((await recorded.json()).data.balanceAfter), 8);
+
+  await page.goto(origin + "/inventory/movements");
+  await page.getByText("Browser fixture stock receipt", { exact: true }).waitFor();
+  await page.goto(origin + "/dashboard");
+  await page.getByRole("link", { name: /^Active products 1$/ }).waitFor();
+  await page.getByRole("link", { name: /^Stock quantity across variants 8/ }).waitFor();
+  await page.getByRole("link", { name: /^Low-stock variants 1$/ }).waitFor();
+  await page.goto(origin + "/inventory");
+  const stockRow = page.getByRole("row").filter({ hasText: "TOTE-01" });
+  await stockRow.waitFor();
+  await page.screenshot({path:screenshots+"/inventory.png"});
+  const [otherInventory] = await Promise.all([
+    page.waitForResponse(response =>
+      response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/inventory")),
+    page.getByLabel("Switch business").selectOption({ label: "Clothing Studio" }),
+  ]);
+  assert.equal(otherInventory.status(), 200);
+  assert.deepEqual((await otherInventory.json()).data, []);
+  await stockRow.waitFor({ state: "hidden" });
+  await page.getByLabel("Switch business").selectOption({ label: "Corner Retail" });
+  await stockRow.waitFor();
+  await page.setViewportSize({width:390,height:850});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({path:screenshots+"/inventory-mobile.png"});
 }
 try {
   await db.connect();
@@ -66,13 +123,15 @@ try {
   page.on("requestfailed", req => failures.push(
     `${req.method()} ${new URL(req.url()).pathname} ${req.failure()?.errorText}`
   ));
-  const screenshots = fileURLToPath(new URL("../../out/caf005/",import.meta.url));
+  const screenshots = fileURLToPath(new URL(catalogueOnly ? "../../out/caf009/" : "../../out/caf005/",import.meta.url));
   await mkdir(screenshots,{recursive:true});
   await page.goto(origin);
   await page.screenshot({path:screenshots+"/home.png"});
   await page.goto(origin+"/register");
-  await page.getByRole("button",{name:"Create account",exact:true}).click();
-  assert.equal(new URL(page.url()).pathname,"/register");
+  if (!catalogueOnly) {
+    await page.getByRole("button",{name:"Create account",exact:true}).click();
+    assert.equal(new URL(page.url()).pathname,"/register");
+  }
   await page.screenshot({path:screenshots+"/register.png"});
   const fields = page.locator("form input");
   for(const [i,value] of [name,email,password,password].entries()) await fields.nth(i).fill(value);
@@ -84,9 +143,11 @@ try {
     await page.getByRole("button",{name:"Log in",exact:true}).click();
   };
   await page.getByRole("heading",{name:"Welcome back"}).waitFor();
-  const rejected=page.waitForResponse(r=>r.url().endsWith("/auth/login") && r.request().method()==="POST");
-  const [invalidResponse] = await Promise.all([rejected, login("WrongPassword1")]);
-  assert.equal(invalidResponse.status(),401);
+  if (!catalogueOnly) {
+    const rejected=page.waitForResponse(r=>r.url().endsWith("/auth/login") && r.request().method()==="POST");
+    const [invalidResponse] = await Promise.all([rejected, login("WrongPassword1")]);
+    assert.equal(invalidResponse.status(),401);
+  }
   await page.screenshot({path:screenshots+"/login.png"});
   await login(password);
   await page.waitForURL("**/onboarding");
@@ -104,61 +165,65 @@ try {
   const switcher = page.getByLabel("Switch business");
   await switcher.selectOption({ label: "Corner Retail" });
   await page.getByRole("heading", { name: "Corner Retail", exact: true }).waitFor();
-  await page.getByRole("link", { name: "Open business settings" }).click();
-  await page.getByRole("heading", { name: "Business settings", exact: true }).waitFor();
-  await page.locator('input[name="name"]:visible').fill("Corner Market");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await page.getByText("Business profile saved.").waitFor();
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Hide navigation" }).click();
-  await page.getByRole("button", { name: "Show navigation" }).click();
-  await page.setViewportSize({width:390,height:850});
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("dialog").getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("heading", { name: "Business settings" }).waitFor();
-  await page.setViewportSize({width:1280,height:850});
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.waitForURL("**/dashboard");
-  await page.getByText(name,{exact:false}).first().waitFor();
-  await switcher.selectOption({ label: "Clothing Studio" });
-  await page.reload();
-  await page.getByRole("heading", { name: "Clothing Studio", exact: true }).waitFor();
-  await page.evaluate(() => localStorage.setItem("caflow-selected-business", crypto.randomUUID()));
-  await page.reload();
-  await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
-  let release;
-  const pending = new Promise(resolve => { release = resolve; });
-  const meRoute = "**/api/v1/auth/me";
-  await page.route(meRoute, async route => {
-    await pending;
-    await route.fulfill({ status:503, contentType:"application/json", body:'{"success":false}' });
-  });
-  await page.reload({waitUntil:"domcontentloaded"});
-  await page.getByText("Checking your session…").waitFor();
-  release();
-  await page.getByRole("heading",{name:"Connection interrupted"}).waitFor();
-  assert.equal(new URL(page.url()).pathname,"/dashboard");
-  await page.unroute(meRoute);
-  await page.getByRole("button",{name:"Try again"}).click();
-  await page.getByRole("button",{name:"Log out"}).waitFor();
-  const cookie=(await page.context().cookies()).find(c=>c.name==="token");
-  assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==="Lax");
-  assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
-  for(const width of [1280,390]){
-    await page.setViewportSize({width,height:850});
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.screenshot({path:screenshots+"/dashboard-"+width+".png"});
+  if (catalogueOnly) {
+    await checkCatalogue(page, screenshots);
+  } else {
+    await page.getByRole("link", { name: "Open business settings" }).click();
+    await page.getByRole("heading", { name: "Business settings", exact: true }).waitFor();
+    await page.locator('input[name="name"]:visible').fill("Corner Market");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByText("Business profile saved.").waitFor();
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Hide navigation" }).click();
+    await page.getByRole("button", { name: "Show navigation" }).click();
+    await page.setViewportSize({width:390,height:850});
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("dialog").getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("heading", { name: "Business settings" }).waitFor();
+    await page.setViewportSize({width:1280,height:850});
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await page.waitForURL("**/dashboard");
+    await page.getByText(name,{exact:false}).first().waitFor();
+    await switcher.selectOption({ label: "Clothing Studio" });
+    await page.reload();
+    await page.getByRole("heading", { name: "Clothing Studio", exact: true }).waitFor();
+    await page.evaluate(() => localStorage.setItem("caflow-selected-business", crypto.randomUUID()));
+    await page.reload();
+    await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const meRoute = "**/api/v1/auth/me";
+    await page.route(meRoute, async route => {
+      await pending;
+      await route.fulfill({ status:503, contentType:"application/json", body:'{"success":false}' });
+    });
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.getByText("Checking your session…").waitFor();
+    release();
+    await page.getByRole("heading",{name:"Connection interrupted"}).waitFor();
+    assert.equal(new URL(page.url()).pathname,"/dashboard");
+    await page.unroute(meRoute);
+    await page.getByRole("button",{name:"Try again"}).click();
+    await page.getByRole("button",{name:"Log out"}).waitFor();
+    const cookie=(await page.context().cookies()).find(c=>c.name==="token");
+    assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==="Lax");
+    assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
+    for(const width of [1280,390]){
+      await page.setViewportSize({width,height:850});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:screenshots+"/dashboard-"+width+".png"});
+    }
+    await page.getByRole("button",{name:"Log out"}).click();
+    await page.waitForURL("**/login**");
+    await page.goto(origin+"/dashboard");
+    await page.waitForURL("**/login**");
+    await login(password);
+    await page.waitForURL("**/dashboard");
+    await db.query('UPDATE "Session" SET "expiresAt"=$2 WHERE "userId"=(SELECT id FROM "User" WHERE email=$1)',[email,"2000-01-01T00:00:00"]);
+    await page.reload();
+    await page.waitForURL("**/login**");
   }
-  await page.getByRole("button",{name:"Log out"}).click();
-  await page.waitForURL("**/login**");
-  await page.goto(origin+"/dashboard");
-  await page.waitForURL("**/login**");
-  await login(password);
-  await page.waitForURL("**/dashboard");
-  await db.query('UPDATE "Session" SET "expiresAt"=$2 WHERE "userId"=(SELECT id FROM "User" WHERE email=$1)',[email,"2000-01-01T00:00:00"]);
-  await page.reload();
-  await page.waitForURL("**/login**");
   assert.deepEqual(errors,[]);
   console.log("Browser journey passed. Console error categories:", [...new Set(consoleErrors)], "failed requests:", [...new Set(failures)]);
 } catch (error) {

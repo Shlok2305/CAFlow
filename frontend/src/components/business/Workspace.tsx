@@ -7,13 +7,15 @@ import Brand from "@/components/Brand";
 import { useAuth } from "@/components/AuthProvider";
 import { BusinessProvider, roleLabels, typeLabels, useBusiness } from "./BusinessProvider";
 
-const upcoming = ["Products", "Inventory", "Sales", "Purchases", "Customers", "Suppliers",
+const upcoming = ["Sales", "Purchases", "Customers", "Suppliers",
   "Expenses", "Reports", "GST and Compliance", "AI Assistant"];
 
 function Navigation({ close }: { close?: () => void }) {
   const current = usePathname();
   return <nav className="workspace-nav" aria-label="Workspace navigation">
     <Link href="/dashboard" onClick={close} aria-current={current === "/dashboard" ? "page" : undefined}>Overview</Link>
+    <Link href="/products" onClick={close} aria-current={current.startsWith("/products") ? "page" : undefined}>Products</Link>
+    <Link href="/inventory" onClick={close} aria-current={current.startsWith("/inventory") ? "page" : undefined}>Inventory</Link>
     <span className="nav-label">Coming soon</span>
     <ul>{upcoming.map(label => <li key={label}>{label}</li>)}</ul>
     <Link href="/settings" onClick={close} aria-current={current === "/settings" ? "page" : undefined}>Settings</Link>
@@ -68,7 +70,11 @@ function WorkspaceShell({ children, name, email }: { children: ReactNode; name: 
               onClick={() => drawer.current?.showModal()}>Menu</button>
             <label className="business-picker">
               <span className="sr-only">Switch business</span>
-              <select value={active.id} onChange={event => select(event.target.value)}>
+              <select value={active.id} onChange={event => {
+                select(event.target.value);
+                if (/^\/products\/[^/]+(?:\/edit)?$/.test(pathname) &&
+                  !["/products/new", "/products/categories"].includes(pathname)) router.replace("/products");
+              }}>
                 {businesses.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
               </select>
             </label>

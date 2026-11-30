@@ -9,8 +9,8 @@
 | CAF-005 | Frontend registration, login and protected pages | Implemented and verified locally |
 | CAF-006 | Business onboarding, switching and role-based access | Implemented and verified locally |
 | CAF-007 | Dashboard layout and shared UI | Implemented and verified locally |
-| CAF-008 | Product catalogue and variants | Planned |
-| CAF-009 | Inventory | Planned |
+| CAF-008 | Product catalogue and variants | Implemented and verified locally |
+| CAF-009 | Inventory | Implemented and verified locally |
 | CAF-010 | Customers and suppliers | Planned |
 | CAF-011 | Purchases, sales and invoices | Planned |
 | CAF-012 | Payments and expenses | Planned |

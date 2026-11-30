@@ -38,3 +38,21 @@ All business routes require an active session. Writes also require the trusted b
 Membership middleware checks the authenticated user against the requested business. The database query repeats the membership and role constraints. Nonmembers receive 404 and members without the required permission receive 403. The profile accepts RETAIL or CLOTHING and optional email, phone, address and GST number. GST validation checks the format.
 
 The dashboard, onboarding and settings share a workspace layout. On entry the business provider fetches the user's authorized memberships. A saved business ID is applied only if it appears in that response. Empty membership lists lead to onboarding. Business settings request the selected profile from the API.
+
+## Catalogue and inventory
+
+Category, Product, ProductVariant and StockMovement belong to a business. Composite foreign keys enforce tenant consistency between related records. Products start with at least one variant. Retail starts with a default variant and clothing supports distinct normalized size and colour combinations. A SKU is unique within its business across products.
+
+| Routes under /api/v1/businesses/:businessId | Operations |
+|---|---|
+| /categories and /categories/:categoryId | List, create, edit and archive categories |
+| /products and /products/:productId | List, create, read, edit and archive products |
+| /products/:productId/variants and /products/:productId/variants/:variantId | Create and edit variants |
+| /inventory, /inventory/summary | View current stock, low-stock variants and dashboard totals |
+| /inventory/movements | View history and record stock-in, stock-out or a signed adjustment |
+
+All four membership roles can read. OWNER, ADMIN and EMPLOYEE can manage the catalogue and record stock. ACCOUNTANT is read-only. OWNER and ADMIN can edit purchase costs, and ACCOUNTANT can read them. Money supports two decimal places and quantities support three. Both use PostgreSQL Decimal and travel as decimal strings in API responses. The frontend formats selling prices and available purchase costs in INR.
+
+Positive opening stock is recorded in the same transaction as product or variant creation. The inventory service accepts a caller's Prisma transaction and records every stock delta and resulting balance together. A conditional stock update prevents concurrent deductions from taking the same balance below zero. Profile updates have no stock field. Movement types for purchases, sales and returns are reserved. History preserves movement order and recorded balances when a product is archived.
+
+The workspace routes /products and /inventory expose catalogue, category and inventory workflows. Lists are paginated and scoped to the selected business. Dashboard totals use the same inventory API and refresh when the selected business changes.

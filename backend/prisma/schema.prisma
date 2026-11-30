@@ -29,6 +29,7 @@ model User {
 
   memberships BusinessMember[]
   sessions    Session[]
+  stockMovements StockMovement[]
 }
 
 model Business {
@@ -43,6 +44,8 @@ model Business {
   updatedAt   DateTime     @updatedAt
 
   members BusinessMember[]
+  categories Category[]
+  products Product[]
 }
 
 model BusinessMember {
@@ -71,4 +74,96 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@index([revokedAt])
+}
+
+enum StockMovementType {
+  OPENING
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+  PURCHASE
+  SALE
+  PURCHASE_RETURN
+  SALE_RETURN
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  businessId  String
+  name        String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([businessId, id])
+  @@index([businessId, active, name])
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  businessId  String
+  categoryId  String?
+  name        String
+  description String?
+  unit        String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category Category?        @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: NoAction)
+  variants ProductVariant[]
+
+  @@unique([businessId, id])
+  @@index([businessId, active, name])
+  @@index([businessId, categoryId])
+}
+
+model ProductVariant {
+  id                String   @id @default(uuid())
+  businessId        String
+  productId         String
+  sku               String
+  skuKey            String
+  size              String?
+  color             String?
+  combinationKey    String
+  barcode           String?
+  purchaseCost      Decimal  @default(0) @db.Decimal(14, 2)
+  sellingPrice      Decimal  @db.Decimal(14, 2)
+  currentStock      Decimal  @default(0) @db.Decimal(14, 3)
+  lowStockThreshold Decimal  @default(0) @db.Decimal(14, 3)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  product   Product         @relation(fields: [businessId, productId], references: [businessId, id], onDelete: Cascade)
+  movements StockMovement[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, skuKey])
+  @@unique([businessId, productId, combinationKey])
+  @@index([businessId, barcode])
+}
+
+model StockMovement {
+  id          String            @id @default(uuid())
+  businessId  String
+  variantId   String
+  createdById String?
+  type        StockMovementType
+  quantity    Decimal           @db.Decimal(14, 3)
+  balanceAfter Decimal          @db.Decimal(14, 3)
+  reason      String
+  createdAt   DateTime          @default(dbgenerated("clock_timestamp()"))
+  position    BigInt            @unique @default(autoincrement())
+
+  variant   ProductVariant @relation(fields: [businessId, variantId], references: [businessId, id], onDelete: Cascade)
+  createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([businessId, position])
+  @@index([businessId, variantId, position])
+  @@index([createdById])
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useBusiness } from "@/components/business/BusinessProvider";
+import { InventorySummary } from "@/components/business/catalogue/Inventory";
 
 export default function Dashboard() {
   const { active } = useBusiness();
@@ -9,10 +10,14 @@ export default function Dashboard() {
   return <>
     <h1>{active.name}</h1>
     <p className="business-lede">Business overview</p>
+    <InventorySummary key={active.id} business={active} />
     <section className="business-card overview-empty">
-      <h2>Your workspace is ready</h2>
-      <p>Review your business profile in Settings. Products, inventory and activity will appear as those modules become available.</p>
-      <Link className="secondary" href="/settings">Open business settings</Link>
+      <h2>Manage your workspace</h2>
+      <div className="business-actions">
+        <Link className="secondary" href="/products">View products</Link>
+        <Link className="secondary" href="/inventory">View inventory</Link>
+        <Link className="secondary" href="/settings">Open business settings</Link>
+      </div>
     </section>
   </>;
 }

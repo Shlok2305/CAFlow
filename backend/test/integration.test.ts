@@ -224,6 +224,201 @@ const me = (send: Send, token: string) =>
 const logout = (send: Send, token: string) =>
   send("/auth/logout", {}, { headers: { origin: trusted, cookie: "token=" + token } });
 
+function catalogueRequest(send: Send, token: string, businessId = "") {
+  return (path: string, method = "GET", body?: object) => send(
+    `/businesses${businessId ? "/" + businessId : ""}${path}`,
+    body,
+    { method, headers: { cookie: "token=" + token, origin: trusted, "content-type": "application/json" } }
+  );
+}
+
+async function catalogueBusiness(send: Send, token: string, name: string, businessType = "CLOTHING") {
+  const result = await catalogueRequest(send, token)("", "POST", { name, businessType });
+  assert.equal(result.status, 201);
+  const id: string = result.body.data.id;
+  testBusinesses.add(id);
+  return { id, request: catalogueRequest(send, token, id) };
+}
+
+test("catalogue creates retail defaults and clothing variants, with business-scoped SKUs and normalized combinations", async t => {
+  const send = await start(t);
+  const { token } = await signedIn(send, "catalogue-owner");
+  const clothing = await catalogueBusiness(send, token, "Catalogue clothing");
+  const retail = await catalogueBusiness(send, token, "Catalogue retail", "RETAIL");
+  const createdCategory = await clothing.request("/categories", "POST", { name: "Everyday wear" });
+  assert.equal(createdCategory.status, 201);
+  const categoryId = createdCategory.body.data.id;
+  assert.equal((await clothing.request("/categories/" + categoryId, "PATCH", { name: "Shirts" })).status, 200);
+  const product = { name: "Cotton Shirt", categoryId, unit: "piece" };
+  const shirt = { sku: "SHIRT-01", size: "Small", color: "Navy", purchaseCost: "175.50", sellingPrice: "250.25" };
+  const created = await clothing.request("/products", "POST", {
+    ...product, variants: [shirt, { ...shirt, sku: "SHIRT-02", size: "Medium" }],
+  });
+  assert.equal(created.status, 201);
+  const { id, variants } = created.body.data;
+  assert.equal(variants.length, 2);
+  assert.equal(Number(variants.find((variant: { sku: string }) => variant.sku === shirt.sku).purchaseCost), 175.5);
+  const detail = await clothing.request("/products/" + id);
+  assert.equal(detail.body.data.category.name, "Shirts");
+  const search = await clothing.request("/products?q=Cotton&page=1&pageSize=1&categoryId=" + categoryId);
+  assert.equal(search.status, 200);
+  assert.equal(search.body.pagination.total, 1);
+  assert.equal((await clothing.request("/products?q=Mismatch")).body.pagination.total, 0);
+
+  const variantPath = `/products/${id}/variants`;
+  assert.equal((await clothing.request(variantPath, "POST", {
+    ...shirt, sku: "SHIRT-03", size: " SMALL ", color: " navy ",
+  })).status, 409);
+  assert.equal((await clothing.request("/products", "POST", {
+    name: "Other shirt", unit: "piece", variants: [{ ...shirt, sku: " shirt-01 " }],
+  })).status, 409);
+  const accessory = await retail.request("/products", "POST", {
+    name: "Retail accessory", unit: "piece", variants: [{ sku: shirt.sku, sellingPrice: "100" }],
+  });
+  assert.equal(accessory.status, 201);
+  assert.equal(accessory.body.data.variants.length, 1);
+  assert.equal(accessory.body.data.variants[0].size, null);
+  assert.equal(accessory.body.data.variants[0].color, null);
+  assert.equal((await clothing.request(variantPath, "POST", {
+    ...shirt, sku: "SHIRT-03", size: "Large",
+  })).status, 201);
+  assert.equal((await clothing.request(`${variantPath}/${variants[0].id}`, "PATCH", {
+    currentStock: 500,
+  })).status, 400);
+  const archivedProduct = await clothing.request("/products/" + id, "DELETE");
+  assert.equal(archivedProduct.status, 200);
+  assert.equal(archivedProduct.body.data.active, false);
+  const archivedCategory = await clothing.request("/categories/" + categoryId, "DELETE");
+  assert.equal(archivedCategory.status, 200);
+  assert.equal(archivedCategory.body.data.active, false);
+  assert.equal((await clothing.request("/products?active=false")).body.pagination.total, 1);
+});
+
+test("catalogue isolates tenants and restricts manager and cost access by role", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "catalogue-roles-owner");
+  const staff = await signedIn(send, "catalogue-roles-member");
+  const main = await catalogueBusiness(send, owner.token, "Catalogue secured", "RETAIL");
+  const other = await catalogueBusiness(send, owner.token, "Catalogue separated", "RETAIL");
+  const category = await main.request("/categories", "POST", { name: "Tenant category" });
+  assert.equal(category.status, 201);
+  const categoryId = category.body.data.id;
+  const profile = {
+    name: "Private item", unit: "piece", categoryId, variants: [
+      { sku: "PRIVATE-01", purchaseCost: "55.15", sellingPrice: "70.50" },
+    ],
+  };
+  const created = await main.request("/products", "POST", profile);
+  assert.equal(created.status, 201);
+  const { id, variants } = created.body.data;
+  const itemPath = "/products/" + id;
+  assert.equal((await other.request(itemPath)).status, 404);
+  assert.equal((await other.request(itemPath, "PATCH", { name: "Cross tenant update" })).status, 404);
+  assert.equal((await other.request("/products", "POST", profile)).status, 404);
+  await assert.rejects(() => prisma.product.create({
+    data: { businessId: other.id, categoryId, name: "Rejected by tenant foreign key", unit: "piece" },
+  }), { code: "P2003" });
+  assert.equal((await other.request("/inventory/movements", "POST", {
+    variantId: variants[0].id, type: "STOCK_IN", quantity: 1, reason: "Wrong tenant",
+  })).status, 404);
+  const request = catalogueRequest(send, staff.token, main.id);
+  assert.equal((await request(itemPath)).status, 404);
+  await prisma.businessMember.create({ data: { userId: staff.user.id, businessId: main.id, role: "ACCOUNTANT" } });
+  const member = { userId_businessId: { userId: staff.user.id, businessId: main.id } };
+  const received = await request(itemPath);
+  assert.equal(received.status, 200);
+  assert.equal(Number(received.body.data.variants[0].purchaseCost), 55.15);
+  assert.equal((await request(itemPath, "PATCH", { name: "Accounting read only" })).status, 403);
+  assert.equal((await request("/inventory/movements", "POST", {
+    variantId: variants[0].id, type: "STOCK_IN", quantity: 1, reason: "Accounting read only",
+  })).status, 403);
+  await prisma.businessMember.update({ where: member, data: { role: "EMPLOYEE" } });
+  for (const path of [itemPath, "/products", "/inventory"]) {
+    const response = await request(path);
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(JSON.stringify(response.body.data), /"purchaseCost"/);
+  }
+  assert.equal((await request(itemPath, "PATCH", { name: "Renamed by staff" })).status, 200);
+  assert.equal((await request(`${itemPath}/variants/${variants[0].id}`, "PATCH", { purchaseCost: "1" })).status, 403);
+  assert.equal((await request("/inventory/movements", "POST", {
+    variantId: variants[0].id, type: "STOCK_IN", quantity: 1, reason: "Counted on shelf",
+  })).status, 201);
+  await prisma.businessMember.update({ where: member, data: { role: "ADMIN" } });
+  assert.equal((await request(`${itemPath}/variants/${variants[0].id}`, "PATCH", { purchaseCost: "58" })).status, 200);
+});
+
+test("inventory records stock and movements atomically and serializes concurrent deductions", async t => {
+  const send = await start(t);
+  const actor = await signedIn(send, "inventory-movements");
+  const { request, id: businessId } = await catalogueBusiness(send, actor.token, "Inventory ledger", "RETAIL");
+  const product = await request("/products", "POST", {
+    name: "Stocked item", unit: "piece",
+    variants: [{ sku: "STOCK-LDG", sellingPrice: "125", openingStock: 5, lowStockThreshold: 3 }],
+  });
+  assert.equal(product.status, 201);
+  const [variant] = product.body.data.variants;
+  assert.equal(Number(variant.currentStock), 5);
+  const move = (type: string, quantity: number, reason: string) => request("/inventory/movements", "POST", {
+    variantId: variant.id, type, quantity, reason,
+  });
+  const opening = await prisma.stockMovement.findFirstOrThrow({ where: { businessId, variantId: variant.id } });
+  assert.equal(opening.type, "OPENING");
+  assert.equal(Number(opening.quantity), 5);
+  assert.equal(opening.createdById, actor.user.id);
+  const forbidden = await move("STOCK_OUT", 6, "More than available");
+  assert.equal(forbidden.status, 409);
+  const deductions = await Promise.all([
+    move("STOCK_OUT", 4, "Concurrent deduction A"),
+    move("STOCK_OUT", 4, "Concurrent deduction B"),
+  ]);
+  assert.deepEqual(deductions.map(item => item.status).sort(), [201, 409]);
+  assert.equal((await move("STOCK_IN", 2, "Found during count")).status, 201);
+  assert.equal((await move("ADJUSTMENT", -1, "Reconciled count")).status, 201);
+  const final = await prisma.productVariant.findUniqueOrThrow({ where: { id: variant.id } });
+  const movements = await prisma.stockMovement.findMany({ where: { businessId, variantId: variant.id } });
+  assert.equal(Number(final.currentStock), 2);
+  assert.equal(movements.length, 4);
+  assert.equal(movements.reduce((sum, row) => sum + Number(row.quantity), 0), 2);
+  assert.deepEqual(movements.map(row => [row.type, Number(row.balanceAfter)]).sort(), [
+    ["ADJUSTMENT", 2], ["OPENING", 5], ["STOCK_IN", 3], ["STOCK_OUT", 1],
+  ]);
+  const history = await request("/inventory/movements?variantId=" + variant.id);
+  assert.equal(history.status, 200);
+  assert.equal(history.body.pagination.total, 4);
+  const summary = await request("/inventory/summary");
+  assert.equal(summary.status, 200);
+  assert.equal(summary.body.data.productCount, 1);
+  assert.equal(Number(summary.body.data.totalStock), 2);
+  assert.equal(summary.body.data.lowStockCount, 1);
+  const lowStock = await request("/inventory?lowStock=true");
+  assert.equal(lowStock.status, 200);
+  assert.equal(lowStock.body.pagination.total, 1);
+  assert.equal(lowStock.body.data[0].id, variant.id);
+});
+
+test("inventory rolls back a multi-variant product and its opening movements after a late SKU collision", async t => {
+  const send = await start(t);
+  const { token } = await signedIn(send, "inventory-rollback");
+  const { request, id: businessId } = await catalogueBusiness(send, token, "Inventory rollback");
+  const reserved = await request("/products", "POST", {
+    name: "Existing product", unit: "piece",
+    variants: [{ sku: "ROLLBACK-EXISTS", size: "Medium", sellingPrice: "100" }],
+  });
+  assert.equal(reserved.status, 201);
+  const beforeCount = await prisma.stockMovement.count({ where: { businessId } });
+  const result = await request("/products", "POST", {
+    name: "Must not persist", unit: "piece",
+    variants: [
+      { sku: "ROLLBACK-NEW", size: "Small", sellingPrice: "100", openingStock: 8 },
+      { sku: "ROLLBACK-EXISTS", size: "Medium", sellingPrice: "125", openingStock: 1 },
+    ],
+  });
+  assert.equal(result.status, 409);
+  assert.equal(await prisma.product.count({ where: { businessId, name: "Must not persist" } }), 0);
+  assert.equal(await prisma.productVariant.count({ where: { businessId } }), 1);
+  assert.equal(await prisma.stockMovement.count({ where: { businessId } }), beforeCount);
+});
+
 test("businesses create an owner atomically and enforce tenant and role boundaries", async t => {
   const send = await start(t);
   const owner = await signedIn(send, "business-owner");
