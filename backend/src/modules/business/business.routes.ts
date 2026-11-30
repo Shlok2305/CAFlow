@@ -1,11 +1,17 @@
 import { Router } from "express";
 import type { Request } from "express";
 import prisma from "../../lib/prisma.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { requireBusinessPermission } from "../../middleware/businessAccess.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { trustedOrigin } from "../../middleware/trustedOrigin.js";
-import { businessProfile, businessUpdate } from "./business.validation.js";
+import { businessProfile, businessUpdate, gstProfileKeys, validateGstProfile } from "./business.validation.js";
+import { gstStateName } from "../commerce/gst.validation.js";
+
+function gstState<T extends { gstStateCode: string | null }>(business: T) {
+  return { ...business, gstState: gstStateName(business.gstStateCode) };
+}
 
 function businessScope(req: Request) {
   const { id, userId, allowedRoles } = req.businessAccess!;
@@ -18,13 +24,14 @@ export function createBusinessRouter() {
 
   router.post("/", async (req, res) => {
     const profile = businessProfile.parse(req.body);
+    validateGstProfile(profile);
     const userId = req.auth!.user.id;
     const business = await prisma.$transaction(async tx => {
       const created = await tx.business.create({ data: profile });
       await tx.businessMember.create({ data: { businessId: created.id, userId, role: "OWNER" } });
       return created;
     });
-    res.status(201).json({ success: true, data: { ...business, role: "OWNER" } });
+    res.status(201).json({ success: true, data: { ...gstState(business), role: "OWNER" } });
   });
 
   router.get("/", async (req, res) => {
@@ -39,19 +46,24 @@ export function createBusinessRouter() {
   router.get("/:businessId", requireBusinessPermission("view"), async (req, res) => {
     const business = await prisma.business.findUnique({ where: businessScope(req) });
     if (!business) throw new AppError("Business not found", 404);
-    res.json({ success: true, data: { ...business, role: req.businessAccess!.role } });
+    res.json({ success: true, data: { ...gstState(business), role: req.businessAccess!.role } });
   });
 
   router.patch("/:businessId", requireBusinessPermission("edit"), async (req, res) => {
     const profile = businessUpdate.parse(req.body);
-    const business = await prisma.business.update({
-      where: businessScope(req),
-      data: profile,
-    }).catch(error => {
+    const where = businessScope(req);
+    const touchesGst = gstProfileKeys.some(key => key in profile);
+    const business = await (touchesGst ? prisma.$transaction(async tx => {
+      const existing = await tx.business.findUniqueOrThrow({ where });
+      validateGstProfile({ ...existing, ...profile });
+      return tx.business.update({ where, data: profile });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+      : prisma.business.update({ where, data: profile })).catch(error => {
       if (error?.code === "P2025") throw new AppError("Business not found", 404);
+      if (error?.code === "P2034") throw new AppError("Business profile changed. Refresh and retry.", 409);
       throw error;
     });
-    res.json({ success: true, data: { ...business, role: req.businessAccess!.role } });
+    res.json({ success: true, data: { ...gstState(business), role: req.businessAccess!.role } });
   });
 
   router.get("/:businessId/members", requireBusinessPermission("listMembers"), async (req, res) => {

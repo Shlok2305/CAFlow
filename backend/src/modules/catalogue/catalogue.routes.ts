@@ -61,6 +61,7 @@ function withVariantCosts<T extends { variants: Parameters<typeof withAverageCos
 function productSelect(role: BusinessRole) {
   return {
     id: true, name: true, description: true, categoryId: true, unit: true, active: true,
+    hsnCode: true, gstRate: true,
     category: { select: { id: true, name: true } },
     variants: { select: variantSelect(role), orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
   } satisfies Prisma.ProductSelect;
@@ -297,7 +298,7 @@ export function createCatalogueRouter() {
         where, ...pageArgs(query), orderBy: [{ sku: "asc" }, { id: "asc" }],
         select: {
           ...variantSelect(req.businessAccess!.role),
-          product: { select: { id: true, name: true, unit: true, categoryId: true, active: true } },
+          product: { select: { id: true, name: true, unit: true, categoryId: true, active: true, hsnCode: true, gstRate: true } },
         },
       }),
       prisma.productVariant.count({ where }),

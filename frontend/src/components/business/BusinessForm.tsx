@@ -15,11 +15,12 @@ export function businessError(error: unknown) {
   return "We couldn’t reach your workspace. Try again.";
 }
 
-export default function BusinessForm({ profile, action, onSave, disabled = false, children }: {
+export default function BusinessForm({ profile, action, onSave, disabled = false, hideGstNumber = false, children }: {
   profile?: BusinessProfile;
   action: string;
   onSave: (profile: BusinessProfile) => Promise<void>;
   disabled?: boolean;
+  hideGstNumber?: boolean;
   children?: ReactNode;
 }) {
   const [saving, setSaving] = useState(false);
@@ -31,7 +32,7 @@ export default function BusinessForm({ profile, action, onSave, disabled = false
     const field = (name: string) => String(fields.get(name) ?? "").trim();
     const name = field("name");
     const phone = field("phone");
-    const gstNumber = field("gstNumber").toUpperCase();
+    const gstNumber = hideGstNumber ? "" : field("gstNumber").toUpperCase();
     if (name.length < 2) return setError("Enter a business name of at least two characters.");
     if (phone && (!/^\+?[\d ()-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, ""))))
       return setError("Enter a phone number with 7 to 15 digits.");
@@ -63,7 +64,7 @@ export default function BusinessForm({ profile, action, onSave, disabled = false
           <label>Business email <span>Optional</span><input name="email" type="email" maxLength={255} defaultValue={profile?.email ?? ""} /></label>
           <label>Phone number <span>Optional</span><input name="phone" type="tel" maxLength={24} defaultValue={profile?.phone ?? ""} /></label>
           <label className="field-wide">Address <span>Optional</span><textarea name="address" rows={3} maxLength={500} defaultValue={profile?.address ?? ""} /></label>
-          <label>GST number <span>Optional</span><input name="gstNumber" maxLength={15} autoCapitalize="characters" defaultValue={profile?.gstNumber ?? ""} /></label>
+          {!hideGstNumber && <label>GST number <span>Optional</span><input name="gstNumber" maxLength={15} autoCapitalize="characters" defaultValue={profile?.gstNumber ?? ""} /></label>}
         </div>
       </fieldset>
       {error && <p role="alert" className="notice error">{error}</p>}

@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import BusinessForm, { businessError } from "@/components/business/BusinessForm";
 import { type BusinessProfile, type BusinessSummary, useBusiness } from "@/components/business/BusinessProvider";
 import api from "@/lib/api";
+import { GstSettings } from "@/components/business/compliance/GstSettings";
+import type { GstProfile } from "@/components/business/compliance/gst";
 
-type Details = BusinessProfile & BusinessSummary;
+type Details = BusinessProfile & BusinessSummary & GstProfile;
 
 function BusinessSettings({ id }: { id: string }) {
   const { saveSummary } = useBusiness();
@@ -25,15 +27,20 @@ function BusinessSettings({ id }: { id: string }) {
   return <>
     {!canEdit && <p className="business-lede">Only owners and admins can edit this profile.</p>}
     <section className="business-card">
-      <BusinessForm profile={details} disabled={!canEdit} action="Save changes" onSave={async profile => {
+      <BusinessForm profile={details} disabled={!canEdit} hideGstNumber action="Save changes" onSave={async ({ name, businessType, email, phone, address }) => {
         setSaved(false);
-        const { data } = await api.patch<{ data: Details }>(`/businesses/${id}`, profile);
+        const { data } = await api.patch<{ data: Details }>(`/businesses/${id}`, { name, businessType, email, phone, address });
         setDetails(data.data);
         saveSummary(data.data);
         setSaved(true);
       }} />
       {saved && <p className="save-confirmation" role="status">Business profile saved.</p>}
     </section>
+    {details.role !== "EMPLOYEE" && <GstSettings profile={details} canEdit={canEdit} save={async profile => {
+      const { data } = await api.patch<{ data: Details }>(`/businesses/${id}`, profile);
+      setDetails(data.data);
+      saveSummary(data.data);
+    }} />}
   </>;
 }
 

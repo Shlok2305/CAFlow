@@ -1,5 +1,6 @@
 import type { BusinessSummary } from "../BusinessProvider";
 import type { ContactKind } from "./Contacts";
+import type { GstSnapshot } from "../compliance/gst";
 
 export type DocumentKind = "purchases" | "sales";
 export type DocumentStatus = "DRAFT" | "POSTED" | "CANCELLED";
@@ -8,12 +9,15 @@ export type DocumentItem = {
   color?: string | null; unit: string; quantity: string; unitPrice: string;
   discount: string; taxRate: string | null; taxName: string | null; tax: string;
   subtotal: string; total: string;
+  hsnCode?: string | null; gstRate?: string | null; gstTaxableValue?: string | null;
+  cgstAmount?: string | null; sgstAmount?: string | null; utgstAmount?: string | null; igstAmount?: string | null;
 };
 export type TradeDocument = {
   id: string; number: string; date: string; status: DocumentStatus; notes: string | null;
   partyName: string | null; supplierId?: string; customerId?: string | null;
   subtotal: string; discount: string; tax: string; total: string; items: DocumentItem[];
   postedAt: string | null; cancelledAt: string | null;
+  gstSnapshot?: GstSnapshot | null;
 };
 
 export const documentTitle = {
@@ -46,11 +50,13 @@ function fixed(value: string, scale: number) {
 const rounded = (value: bigint, divisor: bigint) => (value + divisor / BigInt(2)) / divisor;
 
 // Preview mirrors the server's per-line paise rounding. The API recalculates on save.
-export function previewLine(quantity: string, unitPrice: string, discount: string, taxRate: string) {
+export function previewLine(quantity: string, unitPrice: string, discount: string, taxRate: string, splitTax = false) {
   const gross = rounded(fixed(quantity, 3) * fixed(unitPrice, 2), BigInt(1000));
   const discounted = fixed(discount, 2);
   const net = gross > discounted ? gross - discounted : BigInt(0);
-  const tax = rounded(net * fixed(taxRate, 4), BigInt(1_000_000));
+  const tax = splitTax
+    ? rounded(net * fixed(taxRate, 4), BigInt(2_000_000)) * BigInt(2)
+    : rounded(net * fixed(taxRate, 4), BigInt(1_000_000));
   return { gross, discount: discounted, tax, total: net + tax };
 }
 

@@ -6,7 +6,7 @@
 - Review proxy trust and shared rate-limit storage before multi-instance deployment. Current counters reset on restart, and distributed or account-targeted attempts can span multiple client IPs.
 - Review an idle timeout before public deployment. Current sessions expire one hour after issuance, regardless of activity. Schedule explicit session maintenance, assess deployment advisories, and provide verified recovery before rollout.
 
-Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses, payments and financial reports are implemented. Inventory and sales with incomplete historical costing are flagged. Review cost reconciliation for legacy inventory before relying on full profit or valuation figures. Reports show recorded cash movement, not bank balances. GST and AI remain upcoming. Sales invoices are internal documents with manually entered tax. Product images, invitations, ownership transfer and member management remain future work.
+Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses, payments, financial reporting and GST assistance are implemented. Review legacy inventory costing before relying on profit or valuation figures. Cash reports show recorded movement separately from account balances. Review legacy or out-of-scope GST records and reconcile potential ITC with supporting evidence before filing. Compliance reminders are manual. AI, product images, invitations, ownership transfer and member management remain future work.
 
 ## Dependency advisories
 

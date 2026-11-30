@@ -20,6 +20,6 @@
 | CAF-013A | Basic financial overview | Complete |
 | CAF-013B | Weighted average costing and inventory valuation | Implemented and verified locally |
 | CAF-013C | Financial analytics, trends and report exports | Implemented and verified locally |
-| CAF-014 | GST and compliance assistance | Planned |
+| CAF-014 | GST profile, domestic goods taxation, return preparation and manual compliance tasks | Implemented and verified locally |
 | CAF-015 | Read-only AI assistant | Planned |
 | CAF-016 | Production readiness and deployment | Planned |

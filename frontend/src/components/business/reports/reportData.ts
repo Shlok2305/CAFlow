@@ -66,7 +66,7 @@ export const reportRows = [
   ["Stocked variants with incomplete costs", "uncostedVariantCount"],
 ] as const;
 
-function csvCell(value: string, numeric = false) {
+export function csvCell(value: string, numeric = false) {
   if (numeric && /^-?\d+(?:\.\d+)?$/.test(value)) return value;
   // Quote every text field and neutralize spreadsheet formulas, including
   // control characters and normalized variants of the trigger characters.

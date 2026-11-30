@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gstDocumentInput, gstRate, hsnCode } from "./gst.validation.js";
 
 export const recordId = z.uuid();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -48,12 +49,15 @@ const item = z.strictObject({
   discount: money.optional(),
   taxRate: percent.optional(),
   taxName: optionalText(80),
+  hsnCode: hsnCode.nullable().optional(),
+  gstRate: gstRate.nullable().optional(),
 });
 const docFields = {
   number,
   date,
   notes: optionalText(2000),
   items: z.array(item).min(1).max(100),
+  gst: gstDocumentInput.nullable().optional(),
 };
 export const purchaseInput = z.strictObject({ ...docFields, supplierId: recordId });
 export const saleInput = z.strictObject({ ...docFields, customerId: recordId.nullable().optional() });

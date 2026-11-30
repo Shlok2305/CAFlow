@@ -10,6 +10,7 @@ import {
   type InventoryRow, type Response,
 } from "../catalogue/client";
 import type { Contact } from "./Contacts";
+import { StateOptions, type GstProfile } from "../compliance/gst";
 import {
   canWriteDocument, documentTitle, localDate, previewLine, previewMoney,
   type DocumentKind, type TradeDocument,
@@ -18,18 +19,22 @@ import {
 type Line = {
   key: number; variantId: string; variantLabel: string; quantity: string;
   unitPrice: string; discount: string; taxRate: string; taxName: string;
+  hsnCode: string; gstRate: string;
 };
 const newLine = (key: number): Line => ({
   key, variantId: "", variantLabel: "", quantity: "1", unitPrice: "", discount: "", taxRate: "", taxName: "",
+  hsnCode: "", gstRate: "",
 });
-const requestLine = ({ variantId, quantity, unitPrice, discount, taxRate, taxName }: Line) => ({
+const requestLine = ({ variantId, quantity, unitPrice, discount, taxRate, taxName, hsnCode, gstRate }: Line, gstMode: boolean) => ({
   variantId, quantity, unitPrice, discount: discount || "0",
-  ...(taxRate ? { taxRate } : {}), taxName: taxName.trim() || null,
+  ...(gstMode
+    ? { ...(hsnCode ? { hsnCode } : {}), ...(gstRate ? { gstRate } : {}) }
+    : { ...(taxRate ? { taxRate } : {}), taxName: taxName.trim() || null }),
 });
 
 function PartyPicker({ business, kind, value, label, change }: {
   business: BusinessSummary; kind: DocumentKind; value: string; label: string;
-  change: (id: string, label: string) => void;
+  change: (id: string, label: string, gstNumber: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -44,7 +49,7 @@ function PartyPicker({ business, kind, value, label, change }: {
     <div><label htmlFor={selectId}>{party}</label><select id={selectId} name={kind === "purchases" ? "supplierId" : "customerId"} value={value}
       required={kind === "purchases"} onChange={event => {
         const contact = contacts.find(item => item.id === event.target.value);
-        change(event.target.value, contact?.name ?? "");
+        change(event.target.value, contact?.name ?? "", contact?.gstNumber ?? "");
       }}>
       <option value="">{kind === "purchases" ? "Choose a supplier" : "Walk-in customer"}</option>
       {value && !contacts.some(contact => contact.id === value) && <option value={value}>{label}</option>}
@@ -56,16 +61,17 @@ function PartyPicker({ business, kind, value, label, change }: {
   </div>;
 }
 
-function LineFields({ business, kind, line, index, update, remove }: {
+function LineFields({ business, kind, line, index, update, remove, gstMode, splitTax }: {
   business: BusinessSummary; kind: DocumentKind; line: Line; index: number;
   update: (values: Partial<Line>) => void; remove?: () => void;
+  gstMode: boolean; splitTax: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const selectId = useId();
   const variants = useResource<InventoryRow[]>(`${base(business.id)}/inventory?${query({ q: search, page })}`);
   const options = variants.response?.data ?? [];
-  const estimate = previewLine(line.quantity, line.unitPrice, line.discount, line.taxRate);
+  const estimate = previewLine(line.quantity, line.unitPrice, line.discount, gstMode ? line.gstRate : line.taxRate, splitTax);
   const label = (item: InventoryRow) => `${item.sku} — ${item.product.name} (${combination(item)})`;
   const moneyFields = [
     ["unitPrice", "Unit price", true], ["discount", "Discount", false], ["taxRate", "Tax rate (%)", false],
@@ -83,6 +89,7 @@ function LineFields({ business, kind, line, index, update, remove }: {
             variantId: event.target.value,
             variantLabel: chosen ? label(chosen) : "",
             unitPrice: (kind === "purchases" ? chosen?.purchaseCost : chosen?.sellingPrice) ?? "",
+            hsnCode: chosen?.product.hsnCode ?? "", gstRate: chosen?.product.gstRate ?? "",
           });
         }}>
           <option value="">Choose a variant</option>
@@ -96,11 +103,16 @@ function LineFields({ business, kind, line, index, update, remove }: {
       </div>
       <label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" required
         value={line.quantity} onChange={event => update({ quantity: event.target.value })} /></label>
-      {moneyFields.map(([key, title, required]) => <label key={key}>{title}<input name={key} type="number" min="0" step={key === "taxRate" ? "0.0001" : "0.01"}
+      {moneyFields.filter(([key]) => !gstMode || key !== "taxRate").map(([key, title, required]) => <label key={key}>{title}<input name={key} type="number" min="0" step={key === "taxRate" ? "0.0001" : "0.01"}
         max={key === "taxRate" ? 100 : undefined} required={required} value={line[key]}
         onChange={event => update({ [key]: event.target.value })} /></label>)}
-      <label>Tax label<input name="taxName" maxLength={80} value={line.taxName}
-        onChange={event => update({ taxName: event.target.value })} /></label>
+      {gstMode ? <>
+        <label>HSN code<input value={line.hsnCode} maxLength={8} inputMode="numeric" pattern="[0-9]{4}|[0-9]{6}|[0-9]{8}"
+          onChange={event => update({ hsnCode: event.target.value })} /></label>
+        <label>GST rate (%)<input type="number" min="0" max="100" step="0.0001" value={line.gstRate}
+          onChange={event => update({ gstRate: event.target.value })} /></label>
+      </> : <label>Tax label<input name="taxName" maxLength={80} value={line.taxName}
+        onChange={event => update({ taxName: event.target.value })} /></label>}
     </div>
     <div className="catalogue-subheading trade-line-total">
       <span>Estimated line total <strong>{previewMoney(estimate.total)}</strong></span>
@@ -117,6 +129,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
     key: index, variantId: item.variantId, variantLabel: `${item.sku} — ${item.productName}`,
     quantity: item.quantity, unitPrice: item.unitPrice, discount: item.discount,
     taxRate: item.taxRate ?? "", taxName: item.taxName ?? "",
+    hsnCode: item.hsnCode ?? "", gstRate: item.gstRate ?? "",
   }));
   const active = useRef(false);
   const [lines, setLines] = useState<Line[]>(() => originalLines ?? [newLine(0)]);
@@ -124,6 +137,18 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
   const [party, setParty] = useState({ id: existing?.supplierId ?? existing?.customerId ?? "", label: existing?.partyName ?? "" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const profile = useResource<GstProfile>(base(business.id)).response?.data;
+  const [gstMode, setGstMode] = useState(!!existing?.gstSnapshot);
+  const [placeOfSupplyStateCode, setPlace] = useState(existing?.gstSnapshot?.placeOfSupplyStateCode ?? "");
+  const [supplierGstin, setSupplier] = useState(kind === "purchases" ? existing?.gstSnapshot?.supplierGstin ?? "" : "");
+  const [recipientGstin, setRecipient] = useState(kind === "sales" ? existing?.gstSnapshot?.recipientGstin ?? "" : "");
+  const canCalculate = profile?.gstRegistrationStatus === "REGISTERED" && profile.gstScheme === "REGULAR";
+  const previous = existing?.gstSnapshot;
+  const registrationChanged = !!previous && canCalculate && (kind === "purchases"
+    ? previous.recipientGstin !== profile.gstNumber || previous.placeOfSupplyStateCode !== profile.gstStateCode
+    : previous.supplierGstin !== profile.gstNumber || previous.supplierStateCode !== profile.gstStateCode);
+  const supplierState = kind === "purchases" ? supplierGstin.slice(0, 2) : profile?.gstStateCode;
+  const splitTax = !!placeOfSupplyStateCode && supplierState === placeOfSupplyStateCode;
   useEffect(() => {
     const lifecycle = active;
     lifecycle.current = true;
@@ -131,7 +156,8 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
   }, []);
   const route = `/${kind}`;
   const url = `${base(business.id)}${route}`;
-  const totals = lines.map(line => previewLine(line.quantity, line.unitPrice, line.discount, line.taxRate))
+  const totals = lines.map(line => previewLine(line.quantity, line.unitPrice, line.discount,
+    gstMode ? line.gstRate : line.taxRate, gstMode && splitTax))
     .reduce((sum, line) => ({
       gross: sum.gross + line.gross, discount: sum.discount + line.discount, tax: sum.tax + line.tax,
       total: sum.total + line.total,
@@ -141,14 +167,27 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const field = (name: string) => String(form.get(name) ?? "").trim();
-    const items = lines.map(requestLine);
+    const items = lines.map(line => requestLine(line, gstMode));
+    const gst: { placeOfSupplyStateCode: string; supplierGstin?: string; recipientGstin?: string } | null = gstMode ? {
+      placeOfSupplyStateCode,
+      ...(kind === "purchases" ? { supplierGstin: supplierGstin.trim().toUpperCase() }
+        : { recipientGstin: recipientGstin.trim().toUpperCase() || undefined }),
+    } : null;
+    const gstChanged = !!previous !== gstMode || !!gst && (registrationChanged ||
+      gst.placeOfSupplyStateCode !== previous?.placeOfSupplyStateCode ||
+      (kind === "purchases" ? gst.supplierGstin !== previous?.supplierGstin :
+        (gst.recipientGstin ?? null) !== (previous?.recipientGstin ?? null))
+    );
     const partyChanged = !existing || party.id !== (existing.supplierId ?? existing.customerId ?? "");
-    const itemsChanged = !originalLines || JSON.stringify(items) !== JSON.stringify(originalLines.map(requestLine));
+    const dateChanged = field("date") !== existing?.date.slice(0, 10);
+    const itemsChanged = gstChanged || gstMode && (partyChanged || dateChanged) || !originalLines ||
+      JSON.stringify(items) !== JSON.stringify(originalLines.map(line => requestLine(line, gstMode)));
     const payload = {
       ...(field("number") ? { number: field("number") } : {}),
-      date: field("date"),
+      ...(dateChanged ? { date: field("date") } : {}),
       ...(partyChanged ? (kind === "purchases" ? { supplierId: party.id } : { customerId: party.id || null }) : {}),
       notes: field("notes") || null,
+      ...(gstChanged || !existing && gstMode ? { gst } : {}),
       ...(itemsChanged ? { items } : {}),
     };
     setPending(true);
@@ -181,14 +220,34 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
           <legend>Document details</legend>
           <div className="business-fields">
             <div className="field-wide"><PartyPicker business={business} kind={kind} value={party.id} label={party.label}
-              change={(id, label) => setParty({ id, label })} /></div>
+              change={(id, label, gstNumber) => {
+                setParty({ id, label });
+                if (kind === "purchases") setSupplier(gstNumber);
+                else setRecipient(gstNumber);
+              }} /></div>
             <label>Date<input name="date" type="date" required defaultValue={existing?.date.slice(0, 10) ?? localDate()} /></label>
             <label>Document number<input name="number" maxLength={80} defaultValue={existing?.number ?? ""}
               placeholder="Assigned automatically" /></label>
             <label className="field-wide">Notes<textarea name="notes" rows={3} maxLength={2000} defaultValue={existing?.notes ?? ""} /></label>
+            <label>Tax calculation<select value={gstMode ? "gst" : "manual"} onChange={event => setGstMode(event.target.value === "gst")}>
+              <option value="manual">Internal / manually recorded tax</option>
+              {(canCalculate || gstMode) && <option value="gst">Domestic goods GST</option>}
+            </select></label>
+            {gstMode && <>
+              <label>Place of supply<select required value={placeOfSupplyStateCode} onChange={event => setPlace(event.target.value)}><StateOptions /></select></label>
+              {kind === "purchases" ? <label>Supplier GSTIN<input required minLength={15} maxLength={15}
+                value={supplierGstin} onChange={event => setSupplier(event.target.value)} /></label>
+                : <label>Recipient GSTIN <span>Optional</span><input maxLength={15} value={recipientGstin}
+                  onChange={event => setRecipient(event.target.value)} /></label>}
+            </>}
+            {profile && !canCalculate && <p className="hint field-wide">GST calculation requires a regular GST profile. Configure it in Business settings.</p>}
+            {gstMode && registrationChanged && <p className="notice financial-warning field-wide">
+              Business GST registration has changed. Review the place of supply and GST details before saving this draft.
+            </p>}
           </div>
         </fieldset>
         {lines.map((line, index) => <LineFields key={line.key} business={business} kind={kind} line={line} index={index}
+          gstMode={gstMode} splitTax={gstMode && splitTax}
           update={values => setLines(previous => previous.map(item => item.key === line.key ? { ...item, ...values } : item))}
           remove={lines.length > 1 ? () => setLines(previous => previous.filter(item => item.key !== line.key)) : undefined} />)}
         <div><button type="button" className="secondary" disabled={lines.length >= 100} onClick={() => {

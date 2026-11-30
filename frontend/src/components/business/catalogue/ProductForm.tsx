@@ -91,6 +91,8 @@ export function ProductEditor({ business, product }: { business: BusinessSummary
       description: field(data, "description") || null,
       categoryId: field(data, "categoryId") || null,
       unit: field(data, "unit"),
+      hsnCode: field(data, "hsnCode") || null,
+      gstRate: field(data, "gstRate") || null,
     };
     const stockVariants = [...form.querySelectorAll<HTMLFieldSetElement>("[data-variant]")].map(group => {
       const values = new FormData();
@@ -124,6 +126,10 @@ export function ProductEditor({ business, product }: { business: BusinessSummary
           <label>Product name<input name="name" required maxLength={150} defaultValue={product?.name} /></label>
           <label>Unit<input name="unit" required maxLength={30} defaultValue={product?.unit ?? "piece"} /></label>
           <CategoryPicker business={business} selected={categoryId} change={setCategoryId} initial={product?.category} />
+          <label>HSN code <span>Optional</span><input name="hsnCode" inputMode="numeric" pattern="[0-9]{4}|[0-9]{6}|[0-9]{8}"
+            maxLength={8} defaultValue={product?.hsnCode ?? ""} /></label>
+          <label>GST rate (%) <span>Optional</span><input name="gstRate" type="number" min="0" max="100"
+            step="0.0001" defaultValue={product?.gstRate ?? ""} /></label>
           <label className="field-wide">Description <span>Optional</span><textarea name="description" rows={3}
             maxLength={2000} defaultValue={product?.description ?? ""} /></label>
         </div>

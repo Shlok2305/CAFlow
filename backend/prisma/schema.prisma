@@ -43,6 +43,11 @@ model Business {
   phone        String?
   address      String?
   gstNumber    String?
+  gstRegistrationStatus String?
+  gstLegalName String?
+  gstStateCode String?
+  gstScheme String?
+  gstFilingFrequency String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
@@ -54,6 +59,28 @@ model Business {
   categories    Category[]
   products      Product[]
   expenses      Expense[]
+  complianceTasks ComplianceTask[]
+}
+
+model ComplianceTask {
+  id                String   @id @default(uuid())
+  businessId        String
+  kind              String   @default("REVIEW")
+  title             String
+  description       String
+  taxPeriod         String
+  dueDate           DateTime @db.Date
+  sourceUrl         String?
+  ruleEffectiveDate DateTime? @db.Date
+  verifiedOn        DateTime? @db.Date
+  notes             String?
+  completedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, dueDate, id])
 }
 
 enum ExpenseCategory {
@@ -158,6 +185,8 @@ model Product {
   name        String
   description String?
   unit        String
+  hsnCode     String?
+  gstRate     Decimal? @db.Decimal(7, 4)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -268,6 +297,7 @@ model Purchase {
   updatedAt   DateTime       @updatedAt
   postedAt    DateTime?
   cancelledAt DateTime?
+  gstSnapshot Json?
 
   business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier Supplier       @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: NoAction)
@@ -318,6 +348,13 @@ model PurchaseItem {
   discount    Decimal @db.Decimal(18, 2)
   taxRate     Decimal @db.Decimal(7, 4)
   taxName     String?
+  hsnCode     String?
+  gstRate     Decimal? @db.Decimal(7, 4)
+  gstTaxableValue Decimal? @db.Decimal(18, 2)
+  cgstAmount  Decimal? @db.Decimal(18, 2)
+  sgstAmount  Decimal? @db.Decimal(18, 2)
+  utgstAmount Decimal? @db.Decimal(18, 2)
+  igstAmount  Decimal? @db.Decimal(18, 2)
   subtotal    Decimal @db.Decimal(18, 2)
   tax         Decimal @db.Decimal(18, 2)
   total       Decimal @db.Decimal(18, 2)
@@ -366,6 +403,7 @@ model SalesInvoice {
   updatedAt   DateTime       @updatedAt
   postedAt    DateTime?
   cancelledAt DateTime?
+  gstSnapshot Json?
 
   business Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customer Customer?          @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: NoAction)
@@ -425,6 +463,13 @@ model SalesInvoiceItem {
   discount    Decimal @db.Decimal(18, 2)
   taxRate     Decimal @db.Decimal(7, 4)
   taxName     String?
+  hsnCode     String?
+  gstRate     Decimal? @db.Decimal(7, 4)
+  gstTaxableValue Decimal? @db.Decimal(18, 2)
+  cgstAmount  Decimal? @db.Decimal(18, 2)
+  sgstAmount  Decimal? @db.Decimal(18, 2)
+  utgstAmount Decimal? @db.Decimal(18, 2)
+  igstAmount  Decimal? @db.Decimal(18, 2)
   subtotal    Decimal @db.Decimal(18, 2)
   tax         Decimal @db.Decimal(18, 2)
   total       Decimal @db.Decimal(18, 2)

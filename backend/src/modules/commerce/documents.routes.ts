@@ -9,9 +9,30 @@ import {
   dateOnly, documentSelect, documentTransaction, moveDocumentStock, newDocumentNumber, partySnapshot,
   prepareItems, purchaseSelect, salesSelect, type DocumentKind,
 } from "./documents.service.js";
+import { allowsManualSalesTax, gstProfileSelect, prepareGstContext, validateGstPosting } from "./gst.service.js";
+import { gstDocumentInput } from "./gst.validation.js";
 
 type DocumentTx = Prisma.TransactionClient;
 const documentDate = (date: string) => new Date(date + "T00:00:00.000Z");
+
+function storedGstInput(snapshot: Prisma.JsonValue, kind: DocumentKind) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
+  const party = kind === "purchase" ? { supplierGstin: snapshot.supplierGstin }
+    : { recipientGstin: snapshot.recipientGstin };
+  const parsed = gstDocumentInput.safeParse({ placeOfSupplyStateCode: snapshot.placeOfSupplyStateCode, ...party });
+  if (!parsed.success) throw new AppError("This draft requires GST review", 409);
+  return parsed.data;
+}
+
+async function loadGstProfile(tx: DocumentTx, businessId: string) {
+  return tx.business.findUniqueOrThrow({ where: { id: businessId }, select: gstProfileSelect });
+}
+
+function validateManualTax(kind: DocumentKind, profile: Awaited<ReturnType<typeof loadGstProfile>>, tax: Prisma.Decimal) {
+  if (kind === "sale" && tax.gt(0) && !allowsManualSalesTax(profile)) {
+    throw new AppError("The selected GST registration profile cannot record sales tax", 400);
+  }
+}
 
 function whereDocument(req: Request) {
   return { ...scope(req), id: recordId.parse(req.params.recordId) };
@@ -40,15 +61,19 @@ async function createDraft(tx: DocumentTx, req: Request, kind: DocumentKind) {
   const input = kind === "purchase" ? purchaseInput.parse(req.body) : saleInput.parse(req.body);
   const target = scope(req);
   const business = await tx.business.findFirst({
-    where: { id: target.businessId, ...target.business }, select: { id: true },
+    where: { id: target.businessId, ...target.business }, select: { id: true, ...gstProfileSelect },
   });
   if (!business) throw new AppError("Business not found", 404);
-  const { amounts, items } = await prepareItems(tx, business.id, input.items);
+  const partyId = "supplierId" in input ? input.supplierId : input.customerId ?? null;
+  const gst = await prepareGstContext(tx, business.id, business, kind, input.date, partyId, input.gst);
+  const { amounts, items, gstSnapshot } = await prepareItems(tx, business.id, input.items, gst);
+  if (!gst) validateManualTax(kind, business, amounts.tax);
   const common = {
     businessId: business.id,
     date: documentDate(input.date),
     notes: input.notes,
     number: input.number ?? newDocumentNumber(kind),
+    gstSnapshot,
     ...amounts,
     items: { create: items },
   };
@@ -73,12 +98,30 @@ async function editDraft(tx: DocumentTx, req: Request, kind: DocumentKind) {
   const input = kind === "purchase" ? purchasePatch.parse(req.body) : salePatch.parse(req.body);
   // Take the document row lock before editing its line items or totals.
   await claimDocument(tx, req, kind, "DRAFT", { status: "DRAFT" });
-  const prepared = input.items === undefined ? undefined : await prepareItems(tx, where.businessId, input.items);
+  const current = await findDocument(tx, req, kind);
+  const priorPartyId = "supplierId" in current ? current.supplierId : current.customerId;
+  const requestedPartyId = "supplierId" in input ? input.supplierId : "customerId" in input ? input.customerId : undefined;
+  const partyId = requestedPartyId === undefined ? priorPartyId : requestedPartyId;
+  const priorDate = dateOnly(current).date;
+  const date = input.date ?? priorDate;
+  const scopeChanged = partyId !== priorPartyId || date !== priorDate;
+  if ((input.gst !== undefined || (current.gstSnapshot && scopeChanged)) && !input.items) {
+    throw new AppError("Provide line items when changing GST details on a draft", 400);
+  }
+  let prepared: Awaited<ReturnType<typeof prepareItems>> | undefined;
+  if (input.items) {
+    const profile = await loadGstProfile(tx, where.businessId);
+    const gstInput = input.gst === undefined ? storedGstInput(current.gstSnapshot, kind) : input.gst;
+    const gst = await prepareGstContext(tx, where.businessId, profile, kind, date, partyId, gstInput);
+    prepared = await prepareItems(tx, where.businessId, input.items, gst);
+    if (!gst) validateManualTax(kind, profile, prepared.amounts.tax);
+  }
   const common = {
     number: input.number,
     date: input.date ? documentDate(input.date) : undefined,
     notes: input.notes,
     ...prepared?.amounts,
+    gstSnapshot: prepared?.gstSnapshot,
     items: prepared ? { deleteMany: {}, create: prepared.items } : undefined,
   };
   if (kind === "purchase") {
@@ -96,6 +139,13 @@ async function transition(tx: DocumentTx, req: Request, kind: DocumentKind, acti
   if (action === "post") {
     await claimDocument(tx, req, kind, "DRAFT", { status: "POSTED", postedAt: new Date() });
     const document = await findDocument(tx, req, kind);
+    if (document.gstSnapshot !== null || (kind === "sale" && document.tax.gt(0))) {
+      // Hold the profile stable through posting, while letting other postings read it.
+      await tx.$queryRaw`SELECT "id" FROM "Business" WHERE "id" = ${businessId} FOR SHARE`;
+      const profile = await loadGstProfile(tx, businessId);
+      if (document.gstSnapshot !== null) validateGstPosting(profile, kind, document.gstSnapshot);
+      else validateManualTax(kind, profile, document.tax);
+    }
     await moveDocumentStock(tx, kind, "post", businessId, userId, document);
     return document;
   }

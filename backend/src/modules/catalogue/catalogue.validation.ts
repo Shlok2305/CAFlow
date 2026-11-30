@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gstRate, hsnCode } from "../commerce/gst.validation.js";
 
 export const id = z.uuid();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -14,6 +15,8 @@ const productFields = {
   description: optional(2000),
   categoryId: id.nullable().optional(),
   unit: text(30),
+  hsnCode: hsnCode.nullable().optional(),
+  gstRate: gstRate.nullable().optional(),
 };
 const variantFields = {
   sku: text(80),

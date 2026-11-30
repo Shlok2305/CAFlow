@@ -259,6 +259,121 @@ async function transactionContact(request: BusinessRequest, kind: "customers" | 
 
 const transactionDate = "2026-11-30";
 
+test("GST computes domestic components, preserves posted snapshots and isolates compliance access", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "gst-owner");
+  const staff = await signedIn(send, "gst-staff");
+  const tenant = await catalogueBusiness(send, owner.token, "GST fixtures", "RETAIL");
+  const other = await catalogueBusiness(send, staff.token, "GST separate", "RETAIL");
+  const staffRequest = catalogueRequest(send, staff.token, tenant.id);
+  const { request } = tenant;
+  const regular = {
+    gstRegistrationStatus: "REGISTERED", gstNumber: "27ABCDE1234F1Z5", gstLegalName: "Fixture Legal",
+    gstStateCode: "27", gstScheme: "REGULAR", gstFilingFrequency: "MONTHLY",
+  };
+  assert.ok([400, 409].includes((await request("", "PATCH", { ...regular, gstStateCode: "04" })).status));
+  assert.equal((await request("", "PATCH", regular)).status, 200);
+  const variant = await transactionVariant(request, "GST", "20");
+  assert.equal((await request("/products/" + variant.productId, "PATCH", { hsnCode: "6109", gstRate: "18" })).status, 200);
+  const salesInput = (state: string) => ({
+    date: transactionDate, gst: { placeOfSupplyStateCode: state },
+    items: [{ variantId: variant.variantId, quantity: "1", unitPrice: "100", discount: "10" }],
+  });
+  const local = await request("/sales", "POST", salesInput("27"));
+  assert.equal(local.status, 201);
+  const localPath = "/sales/" + local.body.data.id;
+  assert.equal(Number(local.body.data.tax), 16.2);
+  assert.equal(Number(local.body.data.items[0].cgstAmount), 8.1);
+  assert.equal(Number(local.body.data.items[0].sgstAmount), 8.1);
+  assert.equal(local.body.data.gstSnapshot.taxType, "CGST_SGST");
+  assert.equal((await request(localPath + "/post", "POST", {})).status, 200);
+  const interstate = await request("/sales", "POST", salesInput("04"));
+  assert.equal(interstate.status, 201);
+  assert.equal(interstate.body.data.gstSnapshot.taxType, "IGST");
+  assert.equal(Number(interstate.body.data.items[0].igstAmount), 16.2);
+  assert.equal((await request("/products/" + variant.productId, "PATCH", { hsnCode: "6203", gstRate: "5" })).status, 200);
+  const posted = await request(localPath);
+  assert.equal(posted.body.data.items[0].hsnCode, "6109");
+  assert.equal(Number(posted.body.data.items[0].gstRate), 18);
+  assert.deepEqual(posted.body.data.gstSnapshot, local.body.data.gstSnapshot);
+  const report = "/compliance/report?taxPeriod=2026-11";
+  const complete = await request(report);
+  assert.equal(complete.status, 200);
+  assert.equal(complete.body.data.summary.indicativeTaxLiability, "16.20");
+  assert.equal(complete.body.data.gstr1.b2cCount, 1);
+  assert.equal((await request("/compliance/report?from=2026-12-01&to=2026-12-31")).body.data.sales.length, 0);
+  const cancelledPath = "/sales/" + interstate.body.data.id;
+  assert.equal((await request(cancelledPath + "/post", "POST", {})).status, 200);
+  assert.equal((await request("", "PATCH", { ...regular, gstNumber: "04ABCDE1234F1Z5", gstStateCode: "04" })).status, 200);
+  const ut = await request("/sales", "POST", salesInput("04"));
+  assert.equal(ut.status, 201);
+  assert.equal(ut.body.data.gstSnapshot.taxType, "CGST_UTGST");
+  assert.equal(Number(ut.body.data.items[0].utgstAmount), 2.25);
+  const rounding = await request("/sales", "POST", {
+    ...salesInput("04"), items: [{ variantId: variant.variantId, quantity: "1", unitPrice: "0.50" }],
+  });
+  assert.equal(rounding.status, 201);
+  assert.equal(Number(rounding.body.data.items[0].cgstAmount), 0.01);
+  assert.equal(Number(rounding.body.data.items[0].utgstAmount), 0.01);
+  const supplierId = await transactionContact(request, "suppliers", "Fixture GST supplier");
+  const purchase = await request("/purchases", "POST", {
+    ...salesInput("04"), supplierId, gst: { placeOfSupplyStateCode: "04", supplierGstin: "27ABCDE1234F1Z5" },
+  });
+  assert.equal(purchase.status, 201);
+  assert.equal(purchase.body.data.gstSnapshot.taxType, "IGST");
+  assert.equal((await request("/purchases/" + purchase.body.data.id + "/post", "POST", {})).status, 200);
+  const inward = (await request(report)).body.data;
+  assert.equal(inward.summary.recordedPurchaseTax, "4.50");
+  assert.equal(inward.summary.potentialInputTaxCredit, "4.50");
+  assert.equal(inward.summary.verifiedInputTaxCredit, null);
+  assert.equal(inward.purchaseHsn[0].hsnCode, "6203");
+  const legacy = await request("/sales", "POST", {
+    date: transactionDate, items: [{ variantId: variant.variantId, quantity: "1", unitPrice: "10" }],
+  });
+  assert.equal(legacy.status, 201);
+  assert.equal(legacy.body.data.gstSnapshot, null);
+  assert.equal((await request("/sales/" + legacy.body.data.id + "/post", "POST", {})).status, 200);
+  assert.equal((await request(cancelledPath + "/cancel", "POST", {})).status, 200);
+  assert.equal((await request("", "PATCH", { gstScheme: "COMPOSITION" })).status, 200);
+  const outdated = "/sales/" + ut.body.data.id;
+  assert.equal((await request(outdated + "/post", "POST", {})).status, 409);
+  assert.equal((await request(outdated)).body.data.status, "DRAFT");
+  assert.ok([400, 409, 422].includes((await request("/sales", "POST", salesInput("04"))).status));
+
+  assert.equal((await staffRequest(report)).status, 404);
+  assert.equal((await other.request(localPath)).status, 404);
+  const overview = await request(report);
+  assert.equal(overview.status, 200);
+  assert.equal(Number(overview.body.data.summary.sales.cgst), 8.1);
+  assert.equal(Number(overview.body.data.summary.sales.sgst), 8.1);
+  assert.equal(Number(overview.body.data.summary.purchases.igst), 4.5);
+  assert.equal(overview.body.data.summary.incompleteSales, 1);
+  assert.equal(overview.body.data.summary.cancelledSales, 1);
+  assert.equal(overview.body.data.summary.verifiedInputTaxCredit, null);
+  assert.equal(overview.body.data.summary.indicativeTaxLiability, null);
+  const member = await prisma.businessMember.create({ data: { businessId: tenant.id, userId: staff.user.id, role: "EMPLOYEE" } });
+  assert.equal((await staffRequest(report)).status, 403);
+  assert.equal((await staffRequest("/compliance/tasks")).status, 403);
+  await prisma.businessMember.update({ where: { id: member.id }, data: { role: "ACCOUNTANT" } });
+  assert.equal((await staffRequest(report)).status, 200);
+  const reviewTask = {
+    title: "Review fixture tax", description: "Reconcile document snapshots", taxPeriod: "2026-11", dueDate: "2026-12-31",
+  };
+  assert.equal((await staffRequest("/compliance/tasks", "POST", { ...reviewTask, sourceUrl: "invalid" })).status, 400);
+  assert.equal((await staffRequest("/compliance/tasks", "POST", { ...reviewTask, sourceUrl: "https://example.test" })).status, 400);
+  const task = await staffRequest("/compliance/tasks", "POST", {
+    ...reviewTask, sourceUrl: "https://www.gst.gov.in/",
+  });
+  assert.equal(task.status, 201);
+  assert.equal((await staffRequest("/compliance/tasks", "POST", {
+    kind: "REMINDER", title: "Reminder fixture", description: "Manual reminder", taxPeriod: "2026-11", dueDate: "2026-12-31",
+  })).status, 403);
+  assert.equal((await other.request("/compliance/tasks/" + task.body.data.id, "PATCH", { completed: true })).status, 404);
+  const completed = await staffRequest("/compliance/tasks/" + task.body.data.id, "PATCH", { completed: true });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.status, "COMPLETED");
+});
+
 test("financial overview separates date-filtered payments and carried balances by tenant and role", async t => {
   const send = await start(t);
   const owner = await signedIn(send, "reports-owner");

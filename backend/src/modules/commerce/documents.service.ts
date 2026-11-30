@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { recordStockMovement } from "../catalogue/inventory.service.js";
 import type { purchaseInput } from "./commerce.validation.js";
+import type { GstContext } from "./gst.service.js";
 
 type Items = z.infer<typeof purchaseInput>["items"];
 export type DocumentKind = "purchase" | "sale";
@@ -14,11 +15,13 @@ const itemSelect = {
   id: true, variantId: true, productName: true, sku: true, size: true, color: true, unit: true,
   quantity: true, unitPrice: true, discount: true, taxRate: true, taxName: true,
   subtotal: true, tax: true, total: true,
+  hsnCode: true, gstRate: true, gstTaxableValue: true, cgstAmount: true, sgstAmount: true,
+  utgstAmount: true, igstAmount: true,
 } satisfies Prisma.PurchaseItemSelect;
 
 export const documentSelect = {
   id: true, number: true, date: true, status: true, notes: true, partyName: true,
-  subtotal: true, discount: true, tax: true, total: true, postedAt: true, cancelledAt: true,
+  subtotal: true, discount: true, tax: true, total: true, postedAt: true, cancelledAt: true, gstSnapshot: true,
 };
 export const lineItems = { orderBy: { position: "asc" }, select: itemSelect } as const;
 export const purchaseSelect = { ...documentSelect, supplierId: true, items: lineItems } satisfies Prisma.PurchaseSelect;
@@ -30,11 +33,13 @@ export function dateOnly<T extends { date: Date }>(document: T) {
 
 const roundMoney = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
-export async function prepareItems(tx: Tx, businessId: string, input: Items) {
+export async function prepareItems(tx: Tx, businessId: string, input: Items, gst: GstContext | null) {
   const ids = [...new Set(input.map(item => item.variantId))];
   const variants = await tx.productVariant.findMany({
     where: { id: { in: ids }, businessId, product: { active: true } },
-    select: { id: true, sku: true, size: true, color: true, product: { select: { name: true, unit: true } } },
+    select: { id: true, sku: true, size: true, color: true, product: { select: {
+      name: true, unit: true, hsnCode: true, gstRate: true,
+    } } },
   });
   if (variants.length !== ids.length) throw new AppError("Active variant not found", 404);
   const byId = new Map(variants.map(variant => [variant.id, variant]));
@@ -43,16 +48,32 @@ export async function prepareItems(tx: Tx, businessId: string, input: Items) {
     const quantity = new Decimal(item.quantity);
     const unitPrice = new Decimal(item.unitPrice);
     const discount = new Decimal(item.discount ?? 0);
-    const taxRate = new Decimal(item.taxRate ?? 0);
     const subtotal = roundMoney(quantity.times(unitPrice));
     if (discount.gt(subtotal)) throw new AppError("Line discount cannot exceed the subtotal", 400);
     const net = subtotal.minus(discount);
-    const tax = roundMoney(net.times(taxRate).div(100));
+    const hsnCode = item.hsnCode === undefined ? variant.product.hsnCode : item.hsnCode;
+    const gstRate = item.gstRate === undefined ? variant.product.gstRate
+      : item.gstRate === null ? null : new Decimal(item.gstRate);
+    if (gst && (!hsnCode || gstRate === null)) throw new AppError("GST requires an HSN code and rate on every line", 400);
+    if (gst && (item.taxRate !== undefined || item.taxName)) {
+      throw new AppError("GST calculation and manual tax cannot be used together", 400);
+    }
+    const taxRate = gst && gstRate !== null ? gstRate : new Decimal(item.taxRate ?? 0);
+    const unsplit = net.times(taxRate).div(100);
+    const zero = new Decimal(0);
+    // Round each applicable tax component independently to the nearest paise.
+    const split = gst && gst.taxType !== "IGST" ? roundMoney(unsplit.div(2)) : zero;
+    const cgstAmount = gst ? split : null;
+    const sgstAmount = gst ? gst.taxType === "CGST_SGST" ? split : zero : null;
+    const utgstAmount = gst ? gst.taxType === "CGST_UTGST" ? split : zero : null;
+    const igstAmount = gst ? gst.taxType === "IGST" ? roundMoney(unsplit) : zero : null;
+    const tax = gst ? split.times(2).plus(igstAmount ?? 0) : roundMoney(unsplit);
     return {
       variantId: variant.id, position, productName: variant.product.name, sku: variant.sku,
       size: variant.size, color: variant.color, unit: variant.product.unit,
-      quantity, unitPrice, discount, taxRate, taxName: item.taxName,
+      quantity, unitPrice, discount, taxRate, taxName: gst ? "GST" : item.taxName,
       subtotal, tax, total: net.plus(tax),
+      hsnCode, gstRate, gstTaxableValue: gst ? net : null, cgstAmount, sgstAmount, utgstAmount, igstAmount,
     };
   });
   const amounts = items.reduce((sum, item) => ({
@@ -61,7 +82,16 @@ export async function prepareItems(tx: Tx, businessId: string, input: Items) {
   }), { subtotal: new Decimal(0), discount: new Decimal(0), tax: new Decimal(0), total: new Decimal(0) });
   if (Object.values(amounts).some(value => value.gt(moneyLimit)))
     throw new AppError("Document amounts exceed their supported limits", 400);
-  return { items, amounts };
+  const taxTotals = (key: "gstTaxableValue" | "cgstAmount" | "sgstAmount" | "utgstAmount" | "igstAmount") =>
+    items.reduce((sum, item) => sum.plus(item[key] ?? 0), new Decimal(0)).toFixed(2);
+  const gstSnapshot = gst ? {
+    ...gst,
+    totals: { taxableValue: taxTotals("gstTaxableValue"), cgst: taxTotals("cgstAmount"),
+      sgst: taxTotals("sgstAmount"), utgst: taxTotals("utgstAmount"), igst: taxTotals("igstAmount") },
+    reviewReasons: items.some(item => item.gstRate?.isZero())
+      ? ["Confirm the supply classification for zero-rate lines"] : [],
+  } : Prisma.DbNull;
+  return { items, amounts, gstSnapshot };
 }
 
 export async function partySnapshot(tx: Tx, kind: DocumentKind, businessId: string, partyId: string | null) {

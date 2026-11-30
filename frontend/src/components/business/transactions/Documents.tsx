@@ -7,6 +7,7 @@ import type { BusinessSummary } from "../BusinessProvider";
 import { base, Pager, query, requestError, ResourceNotice, SectionHeading, stock, useResource } from "../catalogue/client";
 import { DocumentForm } from "./DocumentForm";
 import { Payments } from "./Payments";
+import { stateName } from "../compliance/gst";
 import { canReadTrade, canWriteDocument, documentDate, documentMoney, documentTitle, statuses, type DocumentKind, type TradeDocument } from "./document";
 
 export function TransactionSummary({ business }: { business: BusinessSummary }) {
@@ -142,10 +143,18 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
         {document.postedAt && <div><dt>Posted</dt><dd>{documentDate(document.postedAt)}</dd></div>}
         {document.cancelledAt && <div><dt>Cancelled</dt><dd>{documentDate(document.cancelledAt)}</dd></div>}
       </dl>
+      {document.gstSnapshot ? <dl className="catalogue-meta">
+        <div><dt>Legal business name</dt><dd>{document.gstSnapshot.legalBusinessName}</dd></div>
+        <div><dt>Supplier GSTIN</dt><dd>{document.gstSnapshot.supplierGstin}</dd></div>
+        <div><dt>Recipient GSTIN</dt><dd>{document.gstSnapshot.recipientGstin ?? "—"}</dd></div>
+        <div><dt>Place of supply</dt><dd>{document.gstSnapshot.placeOfSupplyStateCode} · {stateName(document.gstSnapshot.placeOfSupplyStateCode)}</dd></div>
+        <div><dt>Supply classification</dt><dd>{document.gstSnapshot.transactionType} · {document.gstSnapshot.taxType.replaceAll("_", " + ")}</dd></div>
+      </dl> : <p className="hint">This document lacks a structured GST record. Review its tax treatment before using it in a return.</p>}
       <div className="catalogue-scroll trade-document-items"><table className="catalogue-table">
         <thead><tr><th>Item / SKU</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Tax</th><th>Total</th></tr></thead>
         <tbody>{document.items.map(item => <tr key={item.id}>
-          <th scope="row">{item.productName}<small>{[item.sku, item.size, item.color].filter(Boolean).join(" · ")}</small></th>
+          <th scope="row">{item.productName}<small>{[item.sku, item.size, item.color].filter(Boolean).join(" · ")}</small>
+            {item.hsnCode && <small>HSN {item.hsnCode}{item.gstRate != null ? ` · GST ${item.gstRate}%` : ""}</small>}</th>
           <td>{stock(item.quantity)} {item.unit}</td><td>{documentMoney(item.unitPrice)}</td><td>{documentMoney(item.discount)}</td>
           <td>{documentMoney(item.tax)}{item.taxRate && <small>{item.taxName ?? "Tax"} · {item.taxRate}%</small>}</td>
           <td>{documentMoney(item.total)}</td>
@@ -155,6 +164,12 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
         <div><dt>Subtotal</dt><dd>{documentMoney(document.subtotal)}</dd></div>
         <div><dt>Discount</dt><dd>{documentMoney(document.discount)}</dd></div>
         <div><dt>Tax</dt><dd>{documentMoney(document.tax)}</dd></div>
+        {document.gstSnapshot && <>
+          <div><dt>Taxable value</dt><dd>{documentMoney(document.gstSnapshot.totals.taxableValue)}</dd></div>
+          {(["cgst", "sgst", "utgst", "igst"] as const).map(code => <div key={code}>
+            <dt>{code.toUpperCase()}</dt><dd>{documentMoney(document.gstSnapshot!.totals[code])}</dd>
+          </div>)}
+        </>}
         <div><dt>Grand total</dt><dd>{documentMoney(document.total)}</dd></div>
       </dl>
       {document.notes && <section className="trade-notes"><h3>Notes</h3><p>{document.notes}</p></section>}

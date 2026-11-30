@@ -14,8 +14,9 @@ export type Variant = {
 export type Product = {
   id: string; name: string; description: string | null; categoryId: string | null;
   category: { id: string; name: string } | null; unit: string; active: boolean; variants: Variant[];
+  hsnCode?: string | null; gstRate?: string | null;
 };
-export type InventoryRow = Variant & { product: Pick<Product, "id" | "name" | "unit" | "categoryId" | "active"> };
+export type InventoryRow = Variant & { product: Pick<Product, "id" | "name" | "unit" | "categoryId" | "active" | "hsnCode" | "gstRate"> };
 export type Summary = { productCount: number; variantCount: number; totalStock: string; lowStockCount: number };
 export type Movement = {
   id: string; variantId: string; type: string; quantity: string; balanceAfter: string;
