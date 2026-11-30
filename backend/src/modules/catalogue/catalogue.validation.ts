@@ -49,8 +49,11 @@ export const movementInput = z.strictObject({
   type: manualType,
   quantity: signedStock,
   reason: text(500),
+  unitCost: money.optional(),
 }).refine(value => Number(value.quantity) !== 0 && (value.type === "ADJUSTMENT" || Number(value.quantity) > 0), {
   path: ["quantity"], message: "Use a positive quantity for stock in or out, or a nonzero signed adjustment",
+}).refine(value => value.unitCost === undefined || (value.type !== "STOCK_OUT" && Number(value.quantity) > 0), {
+  path: ["unitCost"], message: "Unit cost is only accepted when adding stock",
 });
 export const movementQuery = z.strictObject({
   ...pages,

@@ -17,7 +17,9 @@
 | CAF-012B-1 | Customer payments and outstanding balances | Implemented and verified locally |
 | CAF-012B-2 | Supplier payments and outstanding payables | Implemented and verified locally |
 | CAF-012 | Expense management, customer and supplier payments | Complete |
-| CAF-013 | Financial analytics | Planned |
+| CAF-013A | Basic financial overview | Complete |
+| CAF-013B | Weighted average costing and inventory valuation | Implemented and verified locally |
+| CAF-013C | Financial analytics, trends and report exports | Implemented and verified locally |
 | CAF-014 | GST and compliance assistance | Planned |
 | CAF-015 | Read-only AI assistant | Planned |
 | CAF-016 | Production readiness and deployment | Planned |

@@ -300,7 +300,13 @@ test("financial overview separates date-filtered payments and carried balances b
     sales: "0.00", purchases: "2.20", expenses: "0.30", customerPayments: "0.10",
     supplierPayments: "0.20", receivables: "1.00", payables: "2.00",
   };
-  assert.deepEqual((await request(report)).body.data, expected);
+  const legacyTotals = (data: Record<string, unknown>) =>
+    Object.fromEntries(Object.keys(expected).map(key => [key, data[key]]));
+  const period = (await request(report)).body.data;
+  assert.deepEqual(legacyTotals(period), expected);
+  assert.equal(period.netRevenue, "0.00");
+  assert.equal(period.cogs, "0.00");
+  assert.equal(period.netCashMovement, "-0.40");
   const all = (await request("/reports/summary")).body.data;
   assert.equal(all.sales, "1.10");
   assert.equal(all.payables, "1.50");
@@ -312,8 +318,148 @@ test("financial overview separates date-filtered payments and carried balances b
   assert.equal((await staffRequest(report)).status, 403);
   for (const role of ["ACCOUNTANT", "ADMIN"] as const) {
     await prisma.businessMember.update({ where: { id: member.id }, data: { role } });
-    assert.deepEqual((await staffRequest(report)).body.data, expected);
+    assert.deepEqual(legacyTotals((await staffRequest(report)).body.data), expected);
   }
+});
+
+test("financial costing uses weighted average and preserves cost snapshots through reversals", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "costing-owner");
+  const business = await catalogueBusiness(send, owner.token, "Weighted cost fixtures", "RETAIL");
+  const { request } = business;
+  const { productId, variantId } = await transactionVariant(request, "WEIGHTED-COST", "10");
+  const supplierId = await transactionContact(request, "suppliers", "Cost fixture supplier");
+  const inventoryValue = async () => (await prisma.productVariant.findUniqueOrThrow({
+    where: { id: variantId }, select: { inventoryValue: true },
+  })).inventoryValue?.toFixed(2);
+  assert.equal(await inventoryValue(), "1002.30");
+
+  const purchase = await request("/purchases", "POST", {
+    supplierId, date: transactionDate,
+    items: [{ variantId, quantity: "10", unitPrice: "200.57", discount: "5.70", taxRate: "10" }],
+  });
+  assert.equal(purchase.status, 201);
+  const purchasePath = "/purchases/" + purchase.body.data.id;
+  assert.equal((await request(purchasePath + "/post", "POST", {})).status, 200);
+  assert.equal(await inventoryValue(), "3002.30");
+  const detail = (await request("/products/" + productId)).body.data.variants[0];
+  assert.equal(Number(detail.averageUnitCost), 150.115);
+  const employee = await signedIn(send, "costing-employee");
+  await prisma.businessMember.create({
+    data: { businessId: business.id, userId: employee.user.id, role: "EMPLOYEE" },
+  });
+  const employeeRequest = catalogueRequest(send, employee.token, business.id);
+  const employeeProduct = await employeeRequest("/products/" + productId);
+  assert.equal(employeeProduct.status, 200);
+  for (const field of ["averageUnitCost", "inventoryValue", "purchaseCost"])
+    assert.equal(field in employeeProduct.body.data.variants[0], false, field);
+  assert.equal((await employeeRequest("/inventory/movements", "POST", {
+    variantId, type: "STOCK_IN", quantity: "1", unitCost: "1", reason: "Unauthorized cost fixture",
+  })).status, 403);
+
+  const sale = await request("/sales", "POST", {
+    date: transactionDate, items: [{ variantId, quantity: "4", unitPrice: "200", taxRate: "10" }],
+  });
+  assert.equal(sale.status, 201);
+  const saleId: string = sale.body.data.id;
+  const salePath = "/sales/" + saleId;
+  assert.equal((await request(salePath + "/post", "POST", {})).status, 200);
+  const snapshot = async () => (await prisma.salesInvoice.findUniqueOrThrow({
+    where: { id: saleId }, select: { costOfGoodsSold: true },
+  })).costOfGoodsSold?.toFixed(2);
+  assert.equal(await snapshot(), "600.46");
+  assert.equal(await inventoryValue(), "2401.84");
+  assert.equal((await request(`/products/${productId}/variants/${variantId}`, "PATCH", { purchaseCost: "999" })).status, 200);
+  assert.equal(await snapshot(), "600.46");
+  assert.equal(await inventoryValue(), "2401.84");
+  assert.equal((await request("/expenses", "POST", {
+    title: "Cost fixture expense", category: "SUPPLIES", amount: "0.13", date: transactionDate, paymentMethod: "CASH",
+  })).status, 201);
+  const report = (await request("/reports/summary?from=2026-11-30&to=2026-11-30")).body.data;
+  assert.equal(report.netRevenue, "800.00");
+  assert.equal(report.cogs, "600.46");
+  assert.equal(report.grossProfit, "199.54");
+  assert.equal(report.grossMargin, "24.94");
+  assert.equal(report.operatingProfit, "199.41");
+  assert.equal(report.netCashMovement, "-0.13");
+  assert.equal(report.inventoryValue, "2401.84");
+  assert.equal(report.incompleteSaleCount, 0);
+  assert.equal(report.uncostedVariantCount, 0);
+  assert.deepEqual(report.topProducts, [{ name: "Product WEIGHTED-COST", quantity: "4", revenue: "800.00" }]);
+  assert.deepEqual(report.trends, {
+    daily: [{ period: transactionDate, sales: "800.00", purchases: "2200.00" }],
+    monthly: [{ period: "2026-11", sales: "800.00", purchases: "2200.00" }],
+  });
+
+  const receipt = await request("/purchases", "POST", {
+    supplierId, date: transactionDate,
+    items: [{ variantId, quantity: "4", unitPrice: "250" }],
+  });
+  assert.equal(receipt.status, 201);
+  const receiptPath = "/purchases/" + receipt.body.data.id;
+  assert.equal((await request(receiptPath + "/post", "POST", {})).status, 200);
+  assert.equal(await inventoryValue(), "3401.84");
+  assert.equal(await snapshot(), "600.46");
+  assert.equal((await request(salePath + "/cancel", "POST", {})).status, 200);
+  assert.equal(await snapshot(), "600.46");
+  assert.equal(await inventoryValue(), "4002.30");
+  const ledger = await prisma.stockMovement.findMany({
+    where: { businessId: business.id, documentId: saleId }, orderBy: { position: "asc" },
+    select: { type: true, costAmount: true },
+  });
+  assert.deepEqual(ledger.map(row => [row.type, row.costAmount?.abs().toFixed(2)]),
+    [["SALE", "600.46"], ["SALE_RETURN", "600.46"]]);
+  assert.equal((await request(purchasePath + "/cancel", "POST", {})).status, 200);
+  assert.equal(await inventoryValue(), "2334.68");
+  assert.equal((await request(receiptPath + "/cancel", "POST", {})).status, 200);
+  assert.equal(await inventoryValue(), "1667.63");
+  const adjust = (quantity: string) => request("/inventory/movements", "POST", {
+    variantId, type: "ADJUSTMENT", quantity, reason: "Fixture stock recount",
+  });
+  assert.equal((await adjust("2")).status, 201);
+  assert.equal(await inventoryValue(), "2001.15");
+  assert.equal((await adjust("-2")).status, 201);
+  assert.equal(await inventoryValue(), "1667.63");
+  const reversed = (await request("/reports/summary")).body.data;
+  assert.equal(reversed.sales, "0.00");
+  assert.equal(reversed.purchases, "0.00");
+  assert.equal(reversed.cogs, "0.00");
+  assert.deepEqual(reversed.trends, { daily: [], monthly: [] });
+  assert.deepEqual(reversed.topProducts, []);
+});
+
+test("financial costing reports incomplete legacy balances without estimating profit", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "costing-legacy");
+  const { request } = await catalogueBusiness(send, owner.token, "Legacy cost fixtures", "RETAIL");
+  const { variantId } = await transactionVariant(request, "LEGACY-STOCK", "10");
+  // Recreate the null inventory value left by the additive migration for existing stock.
+  await prisma.productVariant.update({ where: { id: variantId }, data: { inventoryValue: null } });
+  const sale = await request("/sales", "POST", {
+    date: transactionDate, items: [{ variantId, quantity: "1", unitPrice: "200" }],
+  });
+  assert.equal(sale.status, 201);
+  assert.equal((await request("/sales/" + sale.body.data.id + "/post", "POST", {})).status, 200);
+  const data = (await request("/reports/summary")).body.data;
+  assert.equal(data.netRevenue, "200.00");
+  for (const field of ["cogs", "grossProfit", "grossMargin", "operatingProfit", "inventoryValue"])
+    assert.equal(data[field], null, field);
+  assert.equal(data.incompleteSaleCount, 1);
+  assert.equal(data.uncostedVariantCount, 1);
+  const empty = await request("/inventory/movements", "POST", {
+    variantId, type: "STOCK_OUT", quantity: "9", reason: "Fixture legacy stock depletion",
+  });
+  assert.equal(empty.status, 201);
+  const recovered = (await request("/reports/summary")).body.data;
+  assert.equal(recovered.cogs, null);
+  assert.equal(recovered.inventoryValue, "0.00");
+  assert.equal(recovered.uncostedVariantCount, 0);
+  assert.equal((await request("/inventory/movements", "POST", {
+    variantId, type: "STOCK_IN", quantity: "2", unitCost: "17.25", reason: "Fixture known cost replenishment",
+  })).status, 201);
+  const replenished = (await request("/reports/summary")).body.data;
+  assert.equal(replenished.inventoryValue, "34.50");
+  assert.equal(replenished.cogs, null);
 });
 
 test("customer payments settle posted invoices exactly and serialize competing financial writes", async t => {

@@ -153,6 +153,17 @@ form input { display: block; width: 100%; border: 1px solid #b4bdca; border-radi
 .trade-notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .trade-status-posted { background: #e7f5ee; color: #185239; }
 .trade-status-cancelled { background: #fff0ef; color: #862d31; }
+.financial-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 1rem; }
+.financial-columns > section { min-width: 0; }
+.financial-totals { margin-inline: 0; max-width: none; }
+.financial-totals dd { overflow-wrap: anywhere; }
+.financial-metrics > div { padding: clamp(.85rem, 2vw, 1.4rem); }
+.financial-metrics dt { color: var(--muted); font-size: .85rem; margin-bottom: .35rem; }
+.financial-warning { color: #754509; background: #fff6dd; }
+.financial-chart { width: 100%; min-width: 0; height: clamp(15rem, 42vw, 22rem); }
+.financial-report button[aria-pressed="true"] { color: var(--indigo); border-color: var(--indigo); background: #eef0fd; }
+.financial-report details > summary { cursor: pointer; width: fit-content; margin-block: .6rem; }
+.report-print-only { display: none; }
 @media print {
   body:has(.print-invoice) { background: white; }
   .business-shell:has(.print-invoice) { display: block; background: white; }
@@ -162,6 +173,15 @@ form input { display: block; width: 100%; border: 1px solid #b4bdca; border-radi
   .print-invoice .catalogue-scroll { overflow: visible; }
   .print-invoice tr { break-inside: avoid; }
   .print-invoice tbody td { min-width: 0; }
+  body:has(.financial-report), .business-shell:has(.financial-report) { background: white; }
+  .business-shell:has(.financial-report), .financial-columns { display: block; }
+  .business-shell:has(.financial-report) :is(.business-sidebar, .business-header, .business-context),
+  .financial-report :is(.report-controls, .financial-chart) { display: none !important; }
+  .business-content:has(.financial-report) { width: 100%; padding: 0; }
+  .financial-report .business-card { padding: .8rem; box-shadow: none; }
+  .financial-report .catalogue-scroll { overflow: visible; }
+  .financial-report :is(tr, dl, h2) { break-inside: avoid; }
+  .report-print-only { display: block; }
 }
 @media (max-width: 540px) {
   .catalogue-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }

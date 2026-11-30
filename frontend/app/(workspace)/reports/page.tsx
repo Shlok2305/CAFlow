@@ -1,74 +1,160 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { base, query, ResourceNotice, SectionHeading, Tenant, useResource } from "@/components/business/catalogue/client";
-import { documentDate, documentMoney } from "@/components/business/transactions/document";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { base, query, ResourceNotice, SectionHeading, stock, Tenant, useResource } from "@/components/business/catalogue/client";
+import { documentDate } from "@/components/business/transactions/document";
+import { exportReport, getPreset, presets, reportMoney, type FinancialReport, type Preset } from "@/components/business/reports/reportData";
+import { SalesTrends } from "@/components/business/reports/SalesTrends";
 
-const activity = [
-  ["sales", "Posted sales"], ["purchases", "Posted purchases"], ["expenses", "Expenses"],
-] as const;
-const cash = [
-  ["customerPayments", "Customer payments received"], ["supplierPayments", "Supplier payments made"],
-] as const;
-const balances = [
-  ["receivables", "Outstanding receivables"], ["payables", "Outstanding payables"],
-] as const;
-type Summary = Record<(typeof activity | typeof cash | typeof balances)[number][0], string>;
+function ReportSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return <section className="business-card catalogue-panel">
+    <div className="catalogue-subheading"><h2>{title}</h2></div>
+    {description && <p className="business-lede">{description}</p>}
+    {children}
+  </section>;
+}
 
-function FinancialOverview({ businessId }: { businessId: string }) {
-  const [range, setRange] = useState({ from: "", to: "" });
+function Figures({ entries }: { entries: [label: string, value: string][] }) {
+  return <dl className="trade-totals financial-totals">
+    {entries.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
+}
+
+function Performance({ data }: { data: FinancialReport }) {
+  return <div className="financial-columns">
+    <ReportSection title="Top-selling products" description="Ranked by net sales revenue.">
+      {data.topProducts.length === 0 ? <p className="catalogue-empty">No posted product sales in this period.</p>
+        : <div className="catalogue-scroll"><table className="catalogue-table">
+          <thead><tr><th scope="col">Product</th><th scope="col">Quantity sold</th><th scope="col">Net sales</th></tr></thead>
+          <tbody>{data.topProducts.map((row, index) => <tr key={index}>
+            <th scope="row">{row.name}</th><td>{stock(row.quantity)}</td><td>{reportMoney(row.revenue)}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </ReportSection>
+    <ReportSection title="Low-stock products" description="Current stock and thresholds for active variants.">
+      {data.lowStock.length === 0 ? <p className="catalogue-empty">No variants are at or below their threshold.</p>
+        : <div className="catalogue-scroll"><table className="catalogue-table">
+          <thead><tr><th scope="col">Product</th><th scope="col">On hand</th><th scope="col">Threshold</th></tr></thead>
+          <tbody>{data.lowStock.map(row => <tr key={row.sku}>
+            <th scope="row">{row.name}<small>{row.sku}</small></th>
+            <td>{stock(row.quantity)}</td><td>{stock(row.threshold)}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </ReportSection>
+  </div>;
+}
+
+function FinancialOverview({ businessId, businessName }: { businessId: string; businessName: string }) {
+  const [range, setRange] = useState(() => getPreset("month"));
+  const [draft, setDraft] = useState(range);
+  const [preset, setPreset] = useState<Preset | "custom">("month");
   const [error, setError] = useState("");
-  const resource = useResource<Summary>(`${base(businessId)}/reports/summary?${query(range)}`);
+  const resource = useResource<FinancialReport>(`${base(businessId)}/reports/summary?${query(range)}`);
   const data = resource.response?.data;
+  const dateLabel = [
+    range.from ? `From ${documentDate(range.from)}` : "",
+    range.to ? `Through ${documentDate(range.to)}` : "",
+  ].filter(Boolean).join(" · ") || "All recorded dates";
+
+  function choose(next: Preset | "custom") {
+    setPreset(next);
+    setError("");
+    if (next === "custom") return;
+    const dates = getPreset(next);
+    setDraft(dates);
+    setRange(dates);
+  }
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const from = String(fields.get("from") ?? "");
-    const to = String(fields.get("to") ?? "");
-    if (from && to && from > to) return setError("End date must be on or after start date.");
+    if (draft.from && draft.to && draft.from > draft.to) return setError("End date must be on or after start date.");
     setError("");
-    setRange({ from, to });
+    setRange(draft);
   }
 
-  const sections = [
-    { title: "Transaction totals", hint: "By document or expense date in the selected range.", rows: activity },
-    { title: "Cash flow from payments", hint: "By payment date in the selected range.", rows: cash },
-    {
-      title: "Outstanding balances",
-      hint: range.to ? `Through ${documentDate(range.to)}, including balances carried forward.` : "Across all recorded dates, including balances carried forward.",
-      rows: balances,
-    },
-  ];
-
-  return <>
-    <SectionHeading title="Financial overview" description="Review business activity, payments and open balances." />
-    <form className="business-card catalogue-panel" onSubmit={apply} onReset={() => {
-      setError(""); setRange({ from: "", to: "" });
-    }}>
-      <div className="catalogue-filters">
-        <label>From<input name="from" type="date" /></label>
-        <label>To<input name="to" type="date" /></label>
+  return <div className="financial-report">
+    <SectionHeading title="Financial overview" description={`${businessName} · ${dateLabel}`}>
+      {data && <div className="business-actions report-controls">
+        <button type="button" className="secondary" onClick={() => exportReport(data, range)}>Export CSV</button>
+        <button type="button" className="secondary" onClick={() => window.print()}>Print report</button>
+      </div>}
+    </SectionHeading>
+    <form className="business-card catalogue-panel report-controls" onSubmit={apply}>
+      <div className="business-actions" role="group" aria-label="Report dates">
+        {presets.map(([value, name]) => <button key={value} type="button" className="shell-button"
+          aria-pressed={preset === value} onClick={() => choose(value)}>{name}</button>)}
+        <button className="shell-button" type="button" aria-pressed={preset === "custom"} onClick={() => choose("custom")}>
+          Custom range
+        </button>
       </div>
-      {error && <p className="notice error" role="alert">{error}</p>}
-      <div className="business-actions">
-        <button className="primary">Apply dates</button>
-        <button className="secondary" type="reset">Clear dates</button>
-      </div>
+      {preset === "custom" && <>
+        <div className="catalogue-filters">
+          <label>From<input name="from" type="date" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
+          <label>To<input name="to" type="date" value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
+        </div>
+        {error && <p className="notice error" role="alert">{error}</p>}
+        <div className="business-actions"><button className="primary">Apply dates</button></div>
+      </>}
     </form>
     <ResourceNotice {...resource} />
-    {data && sections.map(section => <section key={section.title} className="business-card catalogue-panel">
-      <div className="catalogue-subheading"><h2>{section.title}</h2></div>
-      <p className="business-lede">{section.hint}</p>
-      <dl className="trade-totals">
-        {section.rows.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{documentMoney(data[key])}</dd></div>)}
+    {data && <>
+      <dl className="catalogue-metrics trade-metrics financial-metrics">
+        {([
+          ["Net sales revenue", data.netRevenue],
+          ["Gross profit", data.grossProfit],
+          ["Recorded net cash movement", data.netCashMovement],
+        ] as const).map(([label, amount]) => <div key={label} className="business-card">
+          <dt>{label}</dt><dd><strong>{reportMoney(amount)}</strong></dd>
+        </div>)}
       </dl>
-    </section>)}
-  </>;
+      {data.incompleteSaleCount > 0 && <p role="status" className="notice financial-warning">
+        Cost snapshots are missing for {data.incompleteSaleCount} {data.incompleteSaleCount === 1 ? "sale" : "sales"} in this period.
+        COGS, margin and profit are unavailable for the selected period.
+      </p>}
+      <div className="financial-columns">
+        <ReportSection title="Profit and loss" description="Net sales revenue excludes collected tax.">
+          <Figures entries={[
+            ["Net sales revenue", reportMoney(data.netRevenue)],
+            ["Cost of goods sold", reportMoney(data.cogs)],
+            ["Gross profit", reportMoney(data.grossProfit)],
+            ["Gross margin", data.grossMargin === null ? "Unavailable" : `${data.grossMargin}%`],
+            ["Operating expenses", reportMoney(data.expenses)],
+            ["Estimated operating profit", reportMoney(data.operatingProfit)],
+          ]} />
+        </ReportSection>
+        <ReportSection title="Recorded cash movement" description="Based on recorded payments and expenses in this period. Bank and cash balances are outside this report.">
+          <Figures entries={[
+            ["Customer payments received", reportMoney(data.customerPayments)],
+            ["Supplier payments made", reportMoney(data.supplierPayments)],
+            ["Expense outflows", reportMoney(data.expenses)],
+            ["Recorded net cash movement", reportMoney(data.netCashMovement)],
+          ]} />
+        </ReportSection>
+      </div>
+      <SalesTrends trends={data.trends} />
+      <div className="financial-columns">
+        <ReportSection title="Posted transaction totals" description="Amounts include tax and use document dates.">
+          <Figures entries={[["Posted sales", reportMoney(data.sales)], ["Posted purchases", reportMoney(data.purchases)]]} />
+        </ReportSection>
+        <ReportSection title="Receivables and payables" description={range.to
+          ? `Balances through ${documentDate(range.to)} include amounts carried forward.`
+          : "Balances include amounts carried forward from all recorded dates."}>
+          <Figures entries={[["Outstanding receivables", reportMoney(data.receivables)], ["Outstanding payables", reportMoney(data.payables)]]} />
+        </ReportSection>
+      </div>
+      <ReportSection title="Inventory valuation" description="Current on-hand stock at moving weighted average cost. Includes archived stock and uses live quantities for every date range.">
+        {data.uncostedVariantCount > 0 && <p className="notice financial-warning">
+          {data.uncostedVariantCount} {data.uncostedVariantCount === 1 ? "stocked variant is" : "stocked variants are"} missing reliable costs.
+        </p>}
+        <Figures entries={[["Current inventory value", reportMoney(data.inventoryValue)]]} />
+      </ReportSection>
+      <Performance data={data} />
+    </>}
+  </div>;
 }
 
 export default function Page() {
   return <Tenant>{business => business.role === "EMPLOYEE"
     ? <p className="notice error" role="alert">Your role cannot access reports.</p>
-    : <FinancialOverview businessId={business.id} />}</Tenant>;
+    : <FinancialOverview businessId={business.id} businessName={business.name} />}</Tenant>;
 }

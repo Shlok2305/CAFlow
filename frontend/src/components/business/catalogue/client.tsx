@@ -9,6 +9,7 @@ export type Category = { id: string; name: string; active: boolean };
 export type Variant = {
   id: string; sku: string; size: string | null; color: string | null; barcode: string | null;
   purchaseCost?: string | null; sellingPrice: string; currentStock: string; lowStockThreshold: string;
+  averageUnitCost?: string | null;
 };
 export type Product = {
   id: string; name: string; description: string | null; categoryId: string | null;

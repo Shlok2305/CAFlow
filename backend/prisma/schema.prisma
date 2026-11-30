@@ -184,6 +184,7 @@ model ProductVariant {
   purchaseCost      Decimal  @default(0) @db.Decimal(14, 2)
   sellingPrice      Decimal  @db.Decimal(14, 2)
   currentStock      Decimal  @default(0) @db.Decimal(14, 3)
+  inventoryValue    Decimal? @db.Decimal(32, 8)
   lowStockThreshold Decimal  @default(0) @db.Decimal(14, 3)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -207,6 +208,10 @@ model StockMovement {
   type         StockMovementType
   quantity     Decimal           @db.Decimal(14, 3)
   balanceAfter Decimal           @db.Decimal(14, 3)
+  documentId   String?
+  unitCost     Decimal?          @db.Decimal(24, 8)
+  costAmount   Decimal?          @db.Decimal(32, 8)
+  inventoryValueAfter Decimal?   @db.Decimal(32, 8)
   reason       String
   createdAt    DateTime          @default(dbgenerated("clock_timestamp()"))
   position     BigInt            @unique @default(autoincrement())
@@ -216,6 +221,7 @@ model StockMovement {
 
   @@index([businessId, position])
   @@index([businessId, variantId, position])
+  @@unique([businessId, documentId, variantId, type])
   @@index([createdById])
 }
 
@@ -365,6 +371,7 @@ model SalesInvoice {
   customer Customer?          @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: NoAction)
   items    SalesInvoiceItem[]
   payments CustomerPayment[]
+  costOfGoodsSold Decimal?   @db.Decimal(34, 8)
 
   @@unique([businessId, id])
   @@unique([businessId, number])

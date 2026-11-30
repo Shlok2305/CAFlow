@@ -10,7 +10,7 @@ import {
   categoryInput, categoryQuery, id, inventoryQuery, movementInput, movementQuery,
   productCreate, productQuery, productUpdate, variantCreate, variantUpdate,
 } from "./catalogue.validation.js";
-import { movementSelect, recordStockMovement } from "./inventory.service.js";
+import { averageUnitCost, movementSelect, receiptValue, recordStockMovement } from "./inventory.service.js";
 
 const prefix = "/:businessId";
 const read = [authenticate, requireBusinessPermission("view")];
@@ -43,8 +43,19 @@ function variantSelect(role: BusinessRole) {
   return {
     id: true, sku: true, size: true, color: true, barcode: true,
     purchaseCost: businessPermissions.viewInventoryCost.includes(role),
+    inventoryValue: businessPermissions.viewInventoryCost.includes(role),
     sellingPrice: true, currentStock: true, lowStockThreshold: true,
   } satisfies Prisma.ProductVariantSelect;
+}
+
+function withAverageCost<T extends { inventoryValue?: Prisma.Decimal | null; currentStock: Prisma.Decimal }>(variant: T) {
+  return variant.inventoryValue === undefined ? variant : {
+    ...variant, averageUnitCost: averageUnitCost(variant.inventoryValue, variant.currentStock),
+  };
+}
+
+function withVariantCosts<T extends { variants: Parameters<typeof withAverageCost>[0][] }>(product: T) {
+  return { ...product, variants: product.variants.map(withAverageCost) };
 }
 
 function productSelect(role: BusinessRole) {
@@ -97,9 +108,14 @@ async function addVariant(tx: Prisma.TransactionClient, req: Request, productId:
     },
     select: { id: true },
   });
-  if (openingStock && Number(openingStock) > 0) await recordStockMovement(tx, {
-    businessId, variantId, actorId, type: "OPENING", reason: "Opening stock", delta: new Prisma.Decimal(openingStock),
-  });
+  if (openingStock && Number(openingStock) > 0) {
+    const delta = new Prisma.Decimal(openingStock);
+    await recordStockMovement(tx, {
+      businessId, variantId, actorId, type: "OPENING", reason: "Opening stock", delta,
+      incomingCost: input.purchaseCost === undefined ? null : receiptValue(delta, input.purchaseCost),
+      requiresCostPermission: input.purchaseCost !== undefined,
+    });
+  }
   return variantId;
 }
 
@@ -167,7 +183,7 @@ export function createCatalogueRouter() {
       }),
       prisma.product.count({ where }),
     ]);
-    pageReply(res, items, total, query);
+    pageReply(res, items.map(withVariantCosts), total, query);
   });
 
   router.post(prefix + "/products", ...write, async (req, res) => {
@@ -185,7 +201,7 @@ export function createCatalogueRouter() {
       for (const variant of variants) await addVariant(tx, req, created.id, variant);
       return tx.product.findUniqueOrThrow({ where: { id: created.id, ...scope(req, true) }, select: productSelect(role) });
     }));
-    reply(res, product, 201);
+    reply(res, withVariantCosts(product), 201);
   });
 
   router.get(prefix + "/products/:productId", ...read, async (req, res) => {
@@ -194,7 +210,7 @@ export function createCatalogueRouter() {
       select: productSelect(req.businessAccess!.role),
     });
     if (!product) throw new AppError("Product not found", 404);
-    reply(res, product);
+    reply(res, withVariantCosts(product));
   });
 
   router.patch(prefix + "/products/:productId", ...write, async (req, res) => {
@@ -206,7 +222,7 @@ export function createCatalogueRouter() {
         await requireCategory(tx, req.businessAccess!.id, data.categoryId);
       return tx.product.update({ where, data, select: productSelect(req.businessAccess!.role) });
     }));
-    reply(res, product);
+    reply(res, withVariantCosts(product));
   });
 
   router.delete(prefix + "/products/:productId", ...write, async (req, res) => {
@@ -214,7 +230,7 @@ export function createCatalogueRouter() {
       where: { id: id.parse(req.params.productId), ...scope(req, true) },
       data: { active: false }, select: productSelect(req.businessAccess!.role),
     }));
-    reply(res, product);
+    reply(res, withVariantCosts(product));
   });
 
   router.post(prefix + "/products/:productId/variants", ...write, async (req, res) => {
@@ -233,7 +249,7 @@ export function createCatalogueRouter() {
         where: { id: variantId, product: scope(req, true) }, select: variantSelect(role),
       });
     }));
-    reply(res, variant, 201);
+    reply(res, withAverageCost(variant), 201);
   });
 
   router.patch(prefix + "/products/:productId/variants/:variantId", ...write, async (req, res) => {
@@ -262,7 +278,7 @@ export function createCatalogueRouter() {
         select: variantSelect(role),
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
-    reply(res, variant);
+    reply(res, withAverageCost(variant));
   });
 
   router.get(prefix + "/inventory", ...read, async (req, res) => {
@@ -286,7 +302,7 @@ export function createCatalogueRouter() {
       }),
       prisma.productVariant.count({ where }),
     ]);
-    pageReply(res, items, total, query);
+    pageReply(res, items.map(withAverageCost), total, query);
   });
 
   router.get(prefix + "/inventory/summary", ...read, async (req, res) => {
@@ -316,13 +332,17 @@ export function createCatalogueRouter() {
   });
 
   router.post(prefix + "/inventory/movements", ...write, async (req, res) => {
-    const { variantId, type, quantity, reason } = movementInput.parse(req.body);
-    const { id: businessId, userId: actorId } = req.businessAccess!;
+    const { variantId, type, quantity, reason, unitCost } = movementInput.parse(req.body);
+    const { id: businessId, userId: actorId, role } = req.businessAccess!;
+    if (unitCost !== undefined && !businessPermissions.editInventoryCost.includes(role))
+      throw new AppError("Permission denied for inventory cost", 403);
     const amount = new Prisma.Decimal(quantity);
-    const movement = await withConflicts(() => prisma.$transaction(tx => recordStockMovement(tx, {
+    const { stockMovement } = await withConflicts(() => prisma.$transaction(tx => recordStockMovement(tx, {
       businessId, variantId, actorId, type, reason, delta: type === "STOCK_OUT" ? amount.negated() : amount,
+      incomingCost: unitCost === undefined ? undefined : receiptValue(amount, unitCost),
+      requiresCostPermission: unitCost !== undefined,
     })));
-    reply(res, movement, 201);
+    reply(res, stockMovement, 201);
   });
 
   return router;

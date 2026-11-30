@@ -6,6 +6,7 @@ import { InventorySummary } from "@/components/business/catalogue/Inventory";
 import { TransactionSummary } from "@/components/business/transactions/Documents";
 import { ExpenseTotal } from "@/components/business/expenses/Expenses";
 import { BalanceSummary } from "@/components/business/transactions/Payments";
+import { FinancialSummary } from "@/components/business/reports/FinancialSummary";
 
 export default function Dashboard() {
   const { active } = useBusiness();
@@ -19,6 +20,7 @@ export default function Dashboard() {
     <BalanceSummary key={`customers:${active.id}`} businessId={active.id} party="customer" />
     {active.role !== "EMPLOYEE" &&
       <BalanceSummary key={`suppliers:${active.id}`} businessId={active.id} party="supplier" />}
+    {active.role !== "EMPLOYEE" && <FinancialSummary key={`finance:${active.id}`} businessId={active.id} />}
     <section className="business-card overview-empty">
       <h2>Manage your workspace</h2>
       <div className="business-actions">

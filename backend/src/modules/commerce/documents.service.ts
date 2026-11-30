@@ -93,22 +93,42 @@ export async function documentTransaction<T>(operation: () => Promise<T>): Promi
 
 export async function moveDocumentStock(
   tx: Tx, kind: DocumentKind, action: "post" | "cancel", businessId: string, actorId: string,
-  document: { id: string; number: string; items: { variantId: string; quantity: Prisma.Decimal }[] },
+  document: { id: string; number: string; items: {
+    variantId: string; quantity: Prisma.Decimal; subtotal: Prisma.Decimal; discount: Prisma.Decimal;
+  }[] },
 ) {
-  const totals = new Map<string, Prisma.Decimal>();
-  for (const { variantId, quantity } of document.items)
-    totals.set(variantId, (totals.get(variantId) ?? new Decimal(0)).plus(quantity));
+  const totals = new Map<string, { quantity: Prisma.Decimal; net: Prisma.Decimal }>();
+  for (const { variantId, quantity, subtotal, discount } of document.items) {
+    const previous = totals.get(variantId);
+    totals.set(variantId, {
+      quantity: (previous?.quantity ?? new Decimal(0)).plus(quantity),
+      net: (previous?.net ?? new Decimal(0)).plus(subtotal).minus(discount),
+    });
+  }
   const reversal = action === "cancel";
   const type = kind === "purchase" ? reversal ? "PURCHASE_RETURN" : "PURCHASE"
     : reversal ? "SALE_RETURN" : "SALE";
   const addition = kind === "purchase" ? !reversal : reversal;
+  let cogs: Prisma.Decimal | null = new Decimal(0);
   // All documents acquire inventory row locks in the same variant order.
   for (const variantId of [...totals.keys()].sort()) {
-    const quantity = totals.get(variantId)!;
-    await recordStockMovement(tx, {
+    const { quantity, net } = totals.get(variantId)!;
+    let incomingCost: Prisma.Decimal | null | undefined = addition ? net : undefined;
+    if (type === "SALE_RETURN") {
+      const original = await tx.stockMovement.findFirst({
+        where: { businessId, variantId, documentId: document.id, type: "SALE" },
+        select: { costAmount: true },
+      });
+      incomingCost = original?.costAmount ?? null;
+    }
+    const { costAmount } = await recordStockMovement(tx, {
       businessId, variantId, actorId, type, delta: addition ? quantity : quantity.negated(),
       reason: `${reversal ? "Cancellation of " : ""}${kind} ${document.number} (${document.id})`,
-      allowArchivedForReversal: reversal,
+      allowArchivedForReversal: reversal, documentId: document.id, incomingCost,
     });
+    if (type === "SALE") cogs = cogs !== null && costAmount !== null ? cogs.plus(costAmount) : null;
   }
+  if (type === "SALE") await tx.salesInvoice.update({
+    where: { businessId_id: { businessId, id: document.id } }, data: { costOfGoodsSold: cogs },
+  });
 }

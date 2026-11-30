@@ -53,7 +53,7 @@ export function Inventory({ business, lowOnly = false }: { business: BusinessSum
       <ResourceNotice {...quantities} />
       {!!quantities.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
         <thead><tr><th>Product</th><th>SKU / variant</th><th>On hand</th><th>Threshold</th>
-          <th>Price</th>{showCosts(business) && <th>Cost</th>}</tr></thead>
+          <th>Price</th>{showCosts(business) && <th>Average cost</th>}</tr></thead>
         <tbody>{quantities.response.data.map(row => {
           const low = Number(row.currentStock) <= Number(row.lowStockThreshold);
           return <tr key={row.id}>
@@ -61,7 +61,8 @@ export function Inventory({ business, lowOnly = false }: { business: BusinessSum
             <td>{row.sku}<small>{combination(row)}</small></td>
             <td>{stock(row.currentStock)} {row.product.unit}{low && <small className="catalogue-warning">Low stock</small>}</td>
             <td>{stock(row.lowStockThreshold)}</td><td>{currency(row.sellingPrice)}</td>
-            {showCosts(business) && <td>{currency(row.purchaseCost)}</td>}
+            {showCosts(business) && <td>{row.averageUnitCost == null && Number(row.currentStock) > 0
+              ? "Unknown" : currency(row.averageUnitCost)}</td>}
           </tr>;
         })}</tbody>
       </table></div>}
@@ -76,29 +77,33 @@ export function AdjustStock({ business }: { business: BusinessSummary }) {
   const [page, setPage] = useState(1);
   const [variant, setVariant] = useState<InventoryRow>();
   const [type, setType] = useState("STOCK_IN");
+  const [quantity, setQuantity] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [recorded, setRecorded] = useState<Movement>();
   const url = base(business.id);
   const rows = useResource<InventoryRow[]>(`${url}/inventory?${query({ q: search, page })}`);
   const options = rows.response?.data ?? [];
+  const showUnitCost = showCosts(business) && type !== "STOCK_OUT"
+    && (type === "STOCK_IN" || Number(quantity) > 0);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!variant) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    const quantity = String(data.get("quantity") ?? "");
+    const unitCost = String(data.get("unitCost") ?? "").trim();
     const reason = String(data.get("reason") ?? "").trim();
     setPending(true);
     setError("");
     setRecorded(undefined);
     try {
       const { data: response } = await api.post<Response<Movement>>(`${url}/inventory/movements`, {
-        variantId: variant.id, type, quantity, reason,
+        variantId: variant.id, type, quantity, reason, unitCost: unitCost || undefined,
       });
       setRecorded(response.data);
       setVariant({ ...variant, currentStock: response.data.balanceAfter });
       form.reset();
+      setQuantity("");
       rows.reload();
     } catch (failure) {
       setError(requestError(failure));
@@ -131,8 +136,11 @@ export function AdjustStock({ business }: { business: BusinessSummary }) {
             <option value="STOCK_IN">Stock in</option><option value="STOCK_OUT">Stock out</option>
             <option value="ADJUSTMENT">Adjustment</option>
           </select></label>
-          <label>Quantity<input name="quantity" type="number" required step="0.001" min={type === "ADJUSTMENT" ? undefined : "0.001"} />
+          <label>Quantity<input name="quantity" type="number" required step="0.001" min={type === "ADJUSTMENT" ? undefined : "0.001"}
+            value={quantity} onChange={event => setQuantity(event.target.value)} />
             {type === "ADJUSTMENT" && <small className="hint">Use a positive number to add or a negative number to remove stock.</small>}</label>
+          {showUnitCost && <label>Incoming unit cost (INR)<input name="unitCost" inputMode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" />
+            <small className="hint">Optional. Leaving this blank uses the existing average when available.</small></label>}
           <label className="field-wide">Reason<textarea name="reason" required rows={3} maxLength={500} /></label>
         </fieldset>
         {error && <p role="alert" className="notice error">{error}</p>}
