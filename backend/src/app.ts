@@ -1,4 +1,9 @@
 import express from "express";
+import helmet from "helmet";
+import { requestId } from "./middleware/requestId.js";
+import { rateLimit } from "express-rate-limit";
+import { rateStore } from "./security/production.js";
+import { createAuditRouter } from "./modules/audit/audit.routes.js";
 import cors from "cors";
 import { authenticate } from "./middleware/authenticate.js";
 import { frontendOrigin } from "./middleware/trustedOrigin.js";
@@ -19,6 +24,9 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
   const app = express();
+  if (process.env.TRUST_PROXY_HOPS) app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
+  app.use(helmet());
+  app.use(requestId);
 
   // Middleware
   app.use(
@@ -27,7 +35,9 @@ export function createApp() {
       credentials: true,
     })
   );
-  app.use(express.json());
+  app.use(express.json({ limit: "128kb" }));
+  app.use("/api/v1/invitations", rateLimit({ windowMs: 15 * 60_000, limit: 20, store: rateStore("invitations"), standardHeaders: "draft-7", legacyHeaders: false }));
+  app.use("/api/v1/businesses/:businessId/assistant", rateLimit({ windowMs: 60_000, limit: 20, store: rateStore("assistant"), standardHeaders: "draft-7", legacyHeaders: false }));
 
   // Health check endpoint
   app.get("/api/v1/health", (req, res) => {
@@ -60,6 +70,7 @@ export function createApp() {
   app.use("/api/v1/auth", createAuthRouter({ ...authController, authenticate }));
   app.use("/api/v1/invitations", createInvitationRouter());
   app.use("/api/v1/businesses", createTeamRouter());
+  app.use("/api/v1/businesses", createAuditRouter());
   app.use("/api/v1/businesses", createCatalogueRouter());
   app.use("/api/v1/businesses", createContactsRouter(), createDocumentsRouter());
   app.use("/api/v1/businesses", createExpensesRouter());

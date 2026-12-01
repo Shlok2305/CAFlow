@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { Prisma, type DocumentStatus } from "../../generated/prisma/client.js";
 import prisma from "../../lib/prisma.js";
+import { recordAudit } from "../audit/audit.service.js";
 import { businessPermissions } from "../../middleware/businessAccess.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { includes, pageArgs, paginated, readAccess, scope, writeAccess } from "./commerce.http.js";
@@ -212,7 +213,11 @@ export function createDocumentsRouter() {
       router.post(path + "/:recordId/" + action, ...(action === "post" ? write : cancel), async (req, res) => {
         documentAction.parse(req.body);
         const data = await documentTransaction(() => prisma.$transaction(
-          tx => transition(tx, req, kind, action),
+          async tx => {
+            const row = await transition(tx, req, kind, action);
+            await recordAudit(tx, req, { businessId: req.businessAccess!.id, action: `${kind}.${action}`, entityType: kind === "purchase" ? "Purchase" : "SalesInvoice", entityId: row.id });
+            return row;
+          },
           { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }
         ));
         res.json({ success: true, data: dateOnly(data) });

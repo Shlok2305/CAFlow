@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import type { z } from "zod";
 import { Prisma, type BusinessRole } from "../../generated/prisma/client.js";
 import prisma from "../../lib/prisma.js";
+import { recordAudit } from "../audit/audit.service.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { businessPermissions, requireBusinessPermission } from "../../middleware/businessAccess.js";
 import { AppError } from "../../middleware/errorHandler.js";
@@ -200,6 +201,7 @@ export function createCatalogueRouter() {
       await requireCategory(tx, businessId, details.categoryId);
       const created = await tx.product.create({ data: { ...details, businessId }, select: { id: true } });
       for (const variant of variants) await addVariant(tx, req, created.id, variant);
+      await recordAudit(tx, req, { businessId, action: "product.create", entityType: "Product", entityId: created.id });
       return tx.product.findUniqueOrThrow({ where: { id: created.id, ...scope(req, true) }, select: productSelect(role) });
     }));
     reply(res, withVariantCosts(product), 201);
@@ -221,15 +223,19 @@ export function createCatalogueRouter() {
       const existing = await tx.product.findUniqueOrThrow({ where, select: { categoryId: true } });
       if (data.categoryId !== existing.categoryId)
         await requireCategory(tx, req.businessAccess!.id, data.categoryId);
-      return tx.product.update({ where, data, select: productSelect(req.businessAccess!.role) });
+      const updated = await tx.product.update({ where, data, select: productSelect(req.businessAccess!.role) });
+      await recordAudit(tx, req, { businessId: req.businessAccess!.id, action: "product.update", entityType: "Product", entityId: updated.id });
+      return updated;
     }));
     reply(res, withVariantCosts(product));
   });
 
   router.delete(prefix + "/products/:productId", ...write, async (req, res) => {
-    const product = await withConflicts(() => prisma.product.update({
-      where: { id: id.parse(req.params.productId), ...scope(req, true) },
-      data: { active: false }, select: productSelect(req.businessAccess!.role),
+    const product = await withConflicts(() => prisma.$transaction(async tx => {
+      const updated = await tx.product.update({ where: { id: id.parse(req.params.productId), ...scope(req, true) },
+        data: { active: false }, select: productSelect(req.businessAccess!.role) });
+      await recordAudit(tx, req, { businessId: req.businessAccess!.id, action: "product.archive", entityType: "Product", entityId: updated.id });
+      return updated;
     }));
     reply(res, withVariantCosts(product));
   });
@@ -246,6 +252,7 @@ export function createCatalogueRouter() {
       });
       if (product.business.businessType === "RETAIL") throw new AppError("Retail products already have a default variant", 409);
       const variantId = await addVariant(tx, req, productId, data);
+      await recordAudit(tx, req, { businessId: req.businessAccess!.id, action: "variant.create", entityType: "ProductVariant", entityId: variantId });
       return tx.productVariant.findUniqueOrThrow({
         where: { id: variantId, product: scope(req, true) }, select: variantSelect(role),
       });
@@ -267,7 +274,7 @@ export function createCatalogueRouter() {
       });
       checkRetailVariant(existing.product.business.businessType, [data]);
       const changesCombination = data.size !== undefined || data.color !== undefined;
-      return tx.productVariant.update({
+      const updated = await tx.productVariant.update({
         where,
         data: {
           ...data,
@@ -278,6 +285,8 @@ export function createCatalogueRouter() {
         },
         select: variantSelect(role),
       });
+      await recordAudit(tx, req, { businessId, action: "variant.update", entityType: "ProductVariant", entityId: updated.id });
+      return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
     reply(res, withAverageCost(variant));
   });
@@ -338,11 +347,15 @@ export function createCatalogueRouter() {
     if (unitCost !== undefined && !businessPermissions.editInventoryCost.includes(role))
       throw new AppError("Permission denied for inventory cost", 403);
     const amount = new Prisma.Decimal(quantity);
-    const { stockMovement } = await withConflicts(() => prisma.$transaction(tx => recordStockMovement(tx, {
-      businessId, variantId, actorId, type, reason, delta: type === "STOCK_OUT" ? amount.negated() : amount,
-      incomingCost: unitCost === undefined ? undefined : receiptValue(amount, unitCost),
-      requiresCostPermission: unitCost !== undefined,
-    })));
+    const { stockMovement } = await withConflicts(() => prisma.$transaction(async tx => {
+      const result = await recordStockMovement(tx, {
+        businessId, variantId, actorId, type, reason, delta: type === "STOCK_OUT" ? amount.negated() : amount,
+        incomingCost: unitCost === undefined ? undefined : receiptValue(amount, unitCost),
+        requiresCostPermission: unitCost !== undefined,
+      });
+      await recordAudit(tx, req, { businessId, action: "inventory.adjust", entityType: "StockMovement", entityId: result.stockMovement.id });
+      return result;
+    }));
     reply(res, stockMovement, 201);
   });
 

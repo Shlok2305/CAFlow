@@ -42,7 +42,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
   // text can all contain credentials, even for ordinary parser errors.
   const route: unknown = req.route?.path;
   console.error("API request failed", {
-    status, method: req.method, route: typeof route === "string" ? route : "unmatched",
+    status, method: req.method, route: typeof route === "string" ? route : "unmatched", requestId: req.requestId,
   });
   const message = status >= 500 ? "Internal server error"
     : err instanceof AppError ? err.message : STATUS_CODES[status];

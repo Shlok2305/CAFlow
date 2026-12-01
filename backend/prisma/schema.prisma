@@ -70,6 +70,7 @@ model Business {
 
   members       BusinessMember[]
   invitations   BusinessInvitation[]
+  auditLogs     AuditLog[]
   customers     Customer[]
   suppliers     Supplier[]
   purchases     Purchase[]
@@ -203,6 +204,21 @@ model BusinessInvitation {
   invitedBy User @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Cascade)
   @@unique([businessId, email])
   @@index([businessId, expiresAt])
+}
+
+model AuditLog {
+  id String @id @default(uuid())
+  businessId String
+  actorId String?
+  action String
+  entityType String
+  entityId String
+  requestId String
+  metadata Json @default("{}")
+  createdAt DateTime @default(now())
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  @@index([businessId, createdAt])
+  @@index([businessId, action])
 }
 
 model Session {

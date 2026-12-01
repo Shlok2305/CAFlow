@@ -1,4 +1,5 @@
 import { rateLimit, type Options } from "express-rate-limit";
+import { rateStore } from "../security/production.js";
 
 const MINUTE_MS = 60_000;
 
@@ -31,6 +32,7 @@ export function createAuthRateLimiters(
         message: "Too many registration attempts. Please try again later.",
       },
       ...overrides.registration,
+      store: overrides.registration?.store ?? rateStore("registration"),
     }),
     login: rateLimit({
       ...commonOptions,
@@ -41,6 +43,7 @@ export function createAuthRateLimiters(
         message: "Too many login attempts. Please try again later.",
       },
       ...overrides.login,
+      store: overrides.login?.store ?? rateStore("login"),
     }),
     account: rateLimit({
       ...commonOptions,
@@ -48,6 +51,7 @@ export function createAuthRateLimiters(
       limit: 10,
       message: { success: false, message: "Too many account requests. Please try again later." },
       ...overrides.account,
+      store: overrides.account?.store ?? rateStore("account"),
     }),
   };
 }

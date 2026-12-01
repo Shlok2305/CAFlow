@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
+import { rateLimit } from "express-rate-limit";
+import { rateStore } from "../../security/production.js";
 import prisma from "../../lib/prisma.js";
 import type { BusinessRole, Prisma } from "../../generated/prisma/client.js";
 import { authenticate } from "../../middleware/authenticate.js";
@@ -8,6 +10,7 @@ import { requireBusinessPermission } from "../../middleware/businessAccess.js";
 import { trustedOrigin } from "../../middleware/trustedOrigin.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { sendInvitationMail } from "../auth/mail.js";
+import { recordAudit } from "../audit/audit.service.js";
 
 const idSchema = z.uuid();
 const emailSchema = z.string().trim().toLowerCase().email().max(255);
@@ -27,7 +30,7 @@ async function currentActor(tx: Prisma.TransactionClient, businessId: string, us
   if (!membership || !["OWNER", "ADMIN"].includes(membership.role)) throw new AppError("Permission denied", 403);
   return membership;
 }
-async function invite(tx: Prisma.TransactionClient, businessId: string, userId: string, email: string, role: BusinessRole) {
+async function invite(tx: Prisma.TransactionClient, req: Request, businessId: string, userId: string, email: string, role: BusinessRole) {
   await tx.$queryRaw`SELECT id FROM "BusinessMember" WHERE "businessId" = ${businessId} AND "userId" = ${userId} FOR UPDATE`;
   const actor = await currentActor(tx, businessId, userId);
   if (!canManage(actor.role, role)) throw new AppError("Permission denied", 403);
@@ -40,12 +43,14 @@ async function invite(tx: Prisma.TransactionClient, businessId: string, userId: 
     create: { businessId, email, role, invitedById: userId, tokenHash: tokenHash(token), expiresAt: expiresAt() },
     update: { role, invitedById: userId, tokenHash: tokenHash(token), expiresAt: expiresAt(), acceptedAt: null, revokedAt: null },
     select: { id: true, email: true, role: true, expiresAt: true, createdAt: true } });
+  await recordAudit(tx, req, { businessId, action: "invitation.issue", entityType: "BusinessInvitation", entityId: row.id, metadata: { role } });
   return { row, token };
 }
 
 export function createTeamRouter() {
   const router = Router();
   router.use(authenticate, trustedOrigin());
+  const inviteLimit = rateLimit({ windowMs: 60 * 60_000, limit: 20, store: rateStore("team-invites"), standardHeaders: "draft-7", legacyHeaders: false });
   router.get("/:businessId/team/members", requireBusinessPermission("listMembers"), async (req, res) => {
     const rows = await prisma.businessMember.findMany({ where: { businessId: req.businessAccess!.id },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -57,15 +62,15 @@ export function createTeamRouter() {
       orderBy: { createdAt: "desc" }, select: { id: true, email: true, role: true, expiresAt: true, createdAt: true } });
     res.json({ success: true, data: rows });
   });
-  router.post("/:businessId/team/invitations", requireBusinessPermission("manageTeam"), async (req, res) => {
+  router.post("/:businessId/team/invitations", requireBusinessPermission("manageTeam"), inviteLimit, async (req, res) => {
     const { email, role } = inviteSchema.parse(req.body);
     const businessId = req.businessAccess!.id;
-    const { row, token } = await prisma.$transaction(tx => invite(tx, businessId, req.auth!.user.id, email, role));
+    const { row, token } = await prisma.$transaction(tx => invite(tx, req, businessId, req.auth!.user.id, email, role));
     const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true } });
     await sendInvitationMail(email, business.name, token);
     res.status(201).json({ success: true, data: row });
   });
-  router.post("/:businessId/team/invitations/:invitationId/resend", requireBusinessPermission("manageTeam"), async (req, res) => {
+  router.post("/:businessId/team/invitations/:invitationId/resend", requireBusinessPermission("manageTeam"), inviteLimit, async (req, res) => {
     const invitationId = idSchema.parse(req.params.invitationId);
     const businessId = req.businessAccess!.id;
     const token = newToken();
@@ -75,8 +80,10 @@ export function createTeamRouter() {
       const current = await tx.businessInvitation.findFirst({ where: { id: invitationId, businessId, acceptedAt: null, revokedAt: null } });
       if (!current) throw new AppError("Invitation not found", 404);
       if (!canManage(actor.role, current.role)) throw new AppError("Permission denied", 403);
-      return tx.businessInvitation.update({ where: { id: invitationId }, data: { tokenHash: tokenHash(token), expiresAt: expiresAt(), invitedById: actor.userId },
+      const updated = await tx.businessInvitation.update({ where: { id: invitationId }, data: { tokenHash: tokenHash(token), expiresAt: expiresAt(), invitedById: actor.userId },
         select: { id: true, email: true, role: true, expiresAt: true, createdAt: true } });
+      await recordAudit(tx, req, { businessId, action: "invitation.resend", entityType: "BusinessInvitation", entityId: updated.id });
+      return updated;
     });
     const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true } });
     await sendInvitationMail(row.email, business.name, token);
@@ -92,6 +99,7 @@ export function createTeamRouter() {
       if (!current) throw new AppError("Invitation not found", 404);
       if (!canManage(actor.role, current.role)) throw new AppError("Permission denied", 403);
       await tx.businessInvitation.update({ where: { id: invitationId }, data: { revokedAt: new Date() } });
+      await recordAudit(tx, req, { businessId, action: "invitation.revoke", entityType: "BusinessInvitation", entityId: invitationId });
     });
     res.json({ success: true });
   });
@@ -106,8 +114,10 @@ export function createTeamRouter() {
       const target = await tx.businessMember.findFirst({ where: { id: memberId, businessId } });
       if (!target) throw new AppError("Member not found", 404);
       if (target.userId === actor.userId || !canManage(actor.role, target.role) || !canManage(actor.role, role)) throw new AppError("Permission denied", 403);
-      return tx.businessMember.update({ where: { id: memberId }, data: { role },
+      const updated = await tx.businessMember.update({ where: { id: memberId }, data: { role },
         select: { id: true, role: true, createdAt: true, user: { select: { id: true, name: true, email: true } } } });
+      await recordAudit(tx, req, { businessId, action: "member.role_change", entityType: "BusinessMember", entityId: memberId, metadata: { role } });
+      return updated;
     });
     res.json({ success: true, data: row });
   });
@@ -122,6 +132,7 @@ export function createTeamRouter() {
       if (!target) throw new AppError("Member not found", 404);
       if (target.userId === actor.userId || !canManage(actor.role, target.role)) throw new AppError("Permission denied", 403);
       await tx.businessMember.delete({ where: { id: memberId } });
+      await recordAudit(tx, req, { businessId, action: "member.remove", entityType: "BusinessMember", entityId: memberId });
     });
     res.json({ success: true });
   });
@@ -146,6 +157,7 @@ export function createInvitationRouter() {
       if (await tx.businessMember.findUnique({ where: { userId_businessId: { userId: user.id, businessId: row.businessId } } })) throw new AppError("Already a member", 409);
       const member = await tx.businessMember.create({ data: { userId: user.id, businessId: row.businessId, role: row.role } });
       await tx.businessInvitation.update({ where: { id: row.id }, data: { acceptedAt: new Date() } });
+      await recordAudit(tx, req, { businessId: row.businessId, action: "invitation.accept", entityType: "BusinessInvitation", entityId: row.id });
       return member;
     });
     res.json({ success: true, data: { businessId: result.businessId, role: result.role } });

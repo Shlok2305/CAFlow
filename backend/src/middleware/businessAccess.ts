@@ -10,6 +10,7 @@ export const businessPermissions = {
   edit: managers,
   listMembers: managers,
   manageTeam: managers,
+  viewAudit: managers,
   manageCatalogue: ["OWNER", "ADMIN", "EMPLOYEE"] as BusinessRole[],
   viewInventoryCost: ["OWNER", "ADMIN", "ACCOUNTANT"] as BusinessRole[],
   editInventoryCost: managers,

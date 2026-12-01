@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 import { CustomerPaymentMethod, Prisma, type DocumentStatus } from "../../generated/prisma/client.js";
 import prisma from "../../lib/prisma.js";
+import { recordAudit } from "../audit/audit.service.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { readAccess, scope, writeAccess } from "./commerce.http.js";
 import { documentAction, recordId } from "./commerce.validation.js";
@@ -111,6 +112,7 @@ function registerPaymentRoutes(router: Router, kind: Document) {
       const payment = purchase
         ? await tx.supplierPayment.create({ data: { ...input, ...order }, select: paymentSelect })
         : await tx.customerPayment.create({ data: { ...input, ...invoice }, select: paymentSelect });
+      await recordAudit(tx, req, { businessId: entry.businessId, action: purchase ? "supplier_payment.record" : "customer_payment.record", entityType: purchase ? "SupplierPayment" : "CustomerPayment", entityId: payment.id });
       return { payment, replay: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     res.status(replay ? 200 : 201).json({ success: true, data: dateOnly(payment) });
@@ -131,6 +133,7 @@ function registerPaymentRoutes(router: Router, kind: Document) {
         ? await tx.supplierPayment.findFirst({ where: order, select: paymentSelect })
         : await tx.customerPayment.findFirst({ where: invoice, select: paymentSelect }));
       if (!payment) throw new AppError("Payment not found", 404);
+      if (updated) await recordAudit(tx, req, { businessId: entry.businessId, action: purchase ? "supplier_payment.cancel" : "customer_payment.cancel", entityType: purchase ? "SupplierPayment" : "CustomerPayment", entityId: payment.id });
       return dateOnly(payment);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     res.json({ success: true, data });

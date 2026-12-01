@@ -42,6 +42,7 @@ before(async () => {
   // Prevent inherited libpq overrides from redirecting connections or the search path.
   for (const key of Object.keys(process.env)) if (/^PG/i.test(key)) delete process.env[key];
   process.env.DATABASE_URL = url.href;
+  process.env.CAFLOW_INTEGRATION_TEST = "true";
   process.env.JWT_SECRET = secret;
   process.env.NODE_ENV = "production";
   process.env.FRONTEND_URL = "http://localhost:3000";
@@ -102,6 +103,10 @@ after(async () => {
   if (mailServer) await new Promise<void>(resolve => mailServer.close(() => resolve()));
   if (!prisma) return;
   try {
+    // Disposable, verified caflow_test fixtures only. Production code has no deletion path.
+    await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" DISABLE TRIGGER audit_log_no_update');
+    try { await prisma.auditLog.deleteMany({ where: { businessId: { in: [...testBusinesses] } } }); }
+    finally { await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" ENABLE TRIGGER audit_log_no_update'); }
     await prisma.business.deleteMany({ where: { id: { in: [...testBusinesses] } } });
     const where = { email: { in: [...emails] } };
     await prisma.user.deleteMany({ where });
@@ -355,6 +360,30 @@ test("team invitations are single-use and tenant role boundaries apply immediate
   await prisma.businessInvitation.update({ where: { id: reissued.body.data.id }, data: { expiresAt: new Date(0) } });
   assert.equal((await accept(outsider.token, expiringToken)).status, 400);
   assert.equal((await catalogueRequest(send, outsider.token, other.id)("/team/members")).status, 200);
+});
+
+test("audit records are tenant-scoped, append-only and follow committed changes", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "audit-owner");
+  const outsider = await signedIn(send, "audit-outsider");
+  const business = await catalogueBusiness(send, owner.token, "Audit secured", "RETAIL");
+  const request = business.request;
+  assert.equal((await request("", "PATCH", { name: "Audit updated" })).status, 200);
+  const audit = await request("/audit-logs");
+  assert.equal(audit.status, 200);
+  const row = audit.body.data.items.find((item: { action: string }) => item.action === "business.update");
+  assert.ok(row && row.entityId === business.id && row.actorId === owner.user.id);
+  assert.equal((await catalogueRequest(send, outsider.token, business.id)("/audit-logs")).status, 404);
+  assert.equal((await request("/audit-logs", "POST", {})).status, 404);
+  const before = await prisma.auditLog.count({ where: { businessId: business.id } });
+  await assert.rejects(prisma.$transaction(async tx => {
+    await tx.auditLog.create({ data: { businessId: business.id, actorId: owner.user.id, action: "rolled.back", entityType: "Test", entityId: business.id, requestId: "test", metadata: {} } });
+    throw new Error("rollback");
+  }));
+  assert.equal(await prisma.auditLog.count({ where: { businessId: business.id } }), before);
+  assert.ok(!JSON.stringify(audit.body).includes(password));
+  await assert.rejects(prisma.auditLog.update({ where: { id: row.id }, data: { action: "tampered" } }));
+  await assert.rejects(prisma.auditLog.delete({ where: { id: row.id } }));
 });
 
 test("a newly registered user verifies email before accepting an invitation", async t => {

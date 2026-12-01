@@ -25,4 +25,5 @@
 | CAF-016A-1 | Dependency security and root development startup | Complete |
 | CAF-016A-2 | Email verification and password recovery | Complete |
 | CAF-016A-3 | Team invitations and membership management | Complete |
+| CAF-016A-4 | Audit logging and production safeguards | Implemented locally; infrastructure pending |
 | CAF-016 | Production readiness and deployment | Planned |

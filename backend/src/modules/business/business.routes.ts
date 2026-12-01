@@ -8,6 +8,7 @@ import { AppError } from "../../middleware/errorHandler.js";
 import { trustedOrigin } from "../../middleware/trustedOrigin.js";
 import { businessProfile, businessUpdate, gstProfileKeys, validateGstProfile } from "./business.validation.js";
 import { gstStateName } from "../commerce/gst.validation.js";
+import { recordAudit } from "../audit/audit.service.js";
 
 function gstState<T extends { gstStateCode: string | null }>(business: T) {
   return { ...business, gstState: gstStateName(business.gstStateCode) };
@@ -56,9 +57,15 @@ export function createBusinessRouter() {
     const business = await (touchesGst ? prisma.$transaction(async tx => {
       const existing = await tx.business.findUniqueOrThrow({ where });
       validateGstProfile({ ...existing, ...profile });
-      return tx.business.update({ where, data: profile });
+      const updated = await tx.business.update({ where, data: profile });
+      await recordAudit(tx, req, { businessId: updated.id, action: "business.update", entityType: "Business", entityId: updated.id, metadata: { gstChanged: true } });
+      return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
-      : prisma.business.update({ where, data: profile })).catch(error => {
+      : prisma.$transaction(async tx => {
+        const updated = await tx.business.update({ where, data: profile });
+        await recordAudit(tx, req, { businessId: updated.id, action: "business.update", entityType: "Business", entityId: updated.id });
+        return updated;
+      })).catch(error => {
       if (error?.code === "P2025") throw new AppError("Business not found", 404);
       if (error?.code === "P2034") throw new AppError("Business profile changed. Refresh and retry.", 409);
       throw error;

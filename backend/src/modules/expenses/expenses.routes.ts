@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { ExpenseCategory, ExpensePaymentMethod, Prisma } from "../../generated/prisma/client.js";
 import prisma from "../../lib/prisma.js";
+import { recordAudit } from "../audit/audit.service.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { includes, pageArgs, readAccess, scope, writeAccess } from "../commerce/commerce.http.js";
 
@@ -80,7 +81,9 @@ export function createExpensesRouter() {
     const entry = await prisma.$transaction(async tx => {
       const business = await tx.business.findFirst({ where: { id: target.businessId, ...target.business }, select: { id: true } });
       if (!business) throw new AppError("Business not found", 404);
-      return tx.expense.create({ data: { ...input, businessId: business.id, createdById }, select });
+      const created = await tx.expense.create({ data: { ...input, businessId: business.id, createdById }, select });
+      await recordAudit(tx, req, { businessId: business.id, action: "expense.create", entityType: "Expense", entityId: created.id });
+      return created;
     });
     res.status(201).json({ success: true, data: toResponse(entry) });
   });
@@ -89,8 +92,10 @@ export function createExpensesRouter() {
     const id = z.uuid().parse(req.params.expenseId);
     const data = patch.parse(req.body);
     const where = { ...scope(req), id };
-    const [entry] = await prisma.expense.updateManyAndReturn({
-      where: { ...where, cancelledAt: null }, data, select,
+    const [entry] = await prisma.$transaction(async tx => {
+      const rows = await tx.expense.updateManyAndReturn({ where: { ...where, cancelledAt: null }, data, select });
+      if (rows[0]) await recordAudit(tx, req, { businessId: req.businessAccess!.id, action: "expense.update", entityType: "Expense", entityId: rows[0].id });
+      return rows;
     });
     if (!entry) {
       const current = await prisma.expense.findFirst({ where, select: { id: true } });
@@ -104,8 +109,10 @@ export function createExpensesRouter() {
     const id = z.uuid().parse(req.params.expenseId);
     z.strictObject({}).parse(req.body ?? {});
     const where = { ...scope(req), id };
-    const [updated] = await prisma.expense.updateManyAndReturn({
-      where: { ...where, cancelledAt: null }, data: { cancelledAt: new Date() }, select,
+    const [updated] = await prisma.$transaction(async tx => {
+      const rows = await tx.expense.updateManyAndReturn({ where: { ...where, cancelledAt: null }, data: { cancelledAt: new Date() }, select });
+      if (rows[0]) await recordAudit(tx, req, { businessId: req.businessAccess!.id, action: "expense.cancel", entityType: "Expense", entityId: rows[0].id });
+      return rows;
     });
     const entry = updated ?? await prisma.expense.findFirst({ where, select });
     if (!entry) throw new AppError("Expense not found", 404);
