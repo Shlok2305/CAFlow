@@ -132,7 +132,8 @@ async function start(t: TestContext, autoVerify = true) {
       signal: AbortSignal.timeout(10_000),
       ...options,
     });
-    const body = response.status === 204 ? null : await response.json();
+    const body = response.status === 204 ? null : response.headers.get("content-type")?.includes("text/csv")
+      ? await response.text() : await response.json();
     if (autoVerify && path === "/auth/register" && response.status === 201 && input && "email" in input) {
       await prisma.user.update({ where: { email: String(input.email).trim().toLowerCase() }, data: { emailVerifiedAt: new Date() } });
     }
@@ -205,25 +206,28 @@ test("resend supersedes verification and password change revokes concurrent sess
   assert.equal((await send("/auth/login", { email: account.email, password: "ChangedPass123" })).status, 200);
 });
 
-test("registration persists a normalized account and bcrypt hash, returns safe fields and rejects duplicates", async t => {
+test("registration persists a normalized account and gives identical public responses for duplicates", async t => {
   const send = await start(t);
   const account = fixture("registration");
   const result = await send("/auth/register", { ...account, email: " " + account.email.toUpperCase() + " " });
   assert.equal(result.status, 201);
-  assert.deepEqual(Object.keys(result.body.data).sort(), ["createdAt","email","id","name"]);
+  assert.equal(result.body.success, true);
+  assert.equal("data" in result.body, false);
   const row = await prisma.user.findUniqueOrThrow({ where: { email: account.email } });
-  assert.equal(row.id, result.body.data.id);
   assert.ok(row.password !== password && await bcrypt.compare(password, row.password));
   assert.ok(!(await bcrypt.compare(password.trim(), row.password)));
   assert.ok(!JSON.stringify(result.body).includes(row.password));
-  assert.equal((await send("/auth/register", account)).status, 409);
+  const duplicate = await send("/auth/register", account);
+  assert.equal(duplicate.status, 201);
+  assert.deepEqual(duplicate.body, result.body);
 });
 
 test("concurrent registration preserves database uniqueness", async t => {
   const send = await start(t);
   const account = fixture("concurrent");
   const results = await Promise.all([send("/auth/register", account), send("/auth/register", account)]);
-  assert.deepEqual(results.map(result => result.status).sort(), [201,409]);
+  assert.deepEqual(results.map(result => result.status).sort(), [201,201]);
+  assert.deepEqual(results[0].body, results[1].body);
   assert.equal(await prisma.user.count({ where: { email: account.email } }), 1);
 });
 
@@ -268,7 +272,7 @@ test("login returns safe fields, verifies normalized email, and issues the expec
   assert.ok(token);
   const claims = jwt.verify(token, secret, { algorithms: ["HS256"] });
   assert.ok(typeof claims === "object" && claims.exp && claims.iat);
-  assert.equal(claims.sub, registration.body.data.id);
+  assert.equal(claims.sub, result.body.data.id);
   assert.equal(claims.exp - claims.iat, 3600);
   const maxAge = Number(/Max-Age=(\d+)/i.exec(cookie)?.[1]);
   assert.ok(maxAge >= 3598 && maxAge <= 3600);
@@ -420,7 +424,7 @@ async function signedIn(send: Send, label: string) {
     algorithms: ["HS256"], issuer: "caflow-api", audience: "caflow-web",
   });
   assert.ok(typeof claims === "object" && typeof claims.jti === "string");
-  return { account, token, claims, user: registration.body.data };
+  return { account, token, claims, user: login.body.data };
 }
 
 const me = (send: Send, token: string) =>
@@ -558,6 +562,10 @@ test("GST computes domestic components, preserves posted snapshots and isolates 
   assert.equal(complete.status, 200);
   assert.equal(complete.body.data.summary.indicativeTaxLiability, "16.20");
   assert.equal(complete.body.data.gstr1.b2cCount, 1);
+  const gstExport = await request("/compliance/register.csv?kind=sales&taxPeriod=2026-11");
+  assert.equal(gstExport.status, 200);
+  assert.match(gstExport.body, /Document number,|"Document number"/);
+  assert.match(gstExport.body, /16\.20/);
   assert.equal((await request("/compliance/report?from=2026-12-01&to=2026-12-31")).body.data.sales.length, 0);
   const cancelledPath = "/sales/" + interstate.body.data.id;
   assert.equal((await request(cancelledPath + "/post", "POST", {})).status, 200);
@@ -610,6 +618,7 @@ test("GST computes domestic components, preserves posted snapshots and isolates 
   assert.equal(overview.body.data.summary.indicativeTaxLiability, null);
   const member = await prisma.businessMember.create({ data: { businessId: tenant.id, userId: staff.user.id, role: "EMPLOYEE" } });
   assert.equal((await staffRequest(report)).status, 403);
+  assert.equal((await staffRequest("/compliance/register.csv?kind=sales&taxPeriod=2026-11")).status, 403);
   assert.equal((await staffRequest("/compliance/tasks")).status, 403);
   await prisma.businessMember.update({ where: { id: member.id }, data: { role: "ACCOUNTANT" } });
   assert.equal((await staffRequest(report)).status, 200);
@@ -629,6 +638,20 @@ test("GST computes domestic components, preserves posted snapshots and isolates 
   const completed = await staffRequest("/compliance/tasks/" + task.body.data.id, "PATCH", { completed: true });
   assert.equal(completed.status, 200);
   assert.equal(completed.body.data.status, "COMPLETED");
+});
+
+test("GST CSV streams beyond the interactive register limit without partial report totals", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "gst-stream-owner");
+  const business = await catalogueBusiness(send, owner.token, "GST stream fixture", "RETAIL");
+  await prisma.salesInvoice.createMany({ data: Array.from({ length: 2001 }, (_, index) => ({
+    businessId: business.id, number: `STREAM-${index}`, date: new Date("2026-11-30T00:00:00.000Z"),
+    status: "POSTED", subtotal: "1.00", discount: "0.00", tax: "0.00", total: "1.00",
+  })) });
+  assert.equal((await business.request("/compliance/report?taxPeriod=2026-11")).status, 400);
+  const exported = await business.request("/compliance/register.csv?kind=sales&taxPeriod=2026-11");
+  assert.equal(exported.status, 200);
+  assert.equal((exported.body.match(/STREAM-\d+/g) ?? []).length, 2001);
 });
 
 test("financial overview separates date-filtered payments and carried balances by tenant and role", async t => {
@@ -683,6 +706,10 @@ test("financial overview separates date-filtered payments and carried balances b
   assert.equal(period.netRevenue, "0.00");
   assert.equal(period.cogs, "0.00");
   assert.equal(period.netCashMovement, "-0.40");
+  const trendsExport = await request("/reports/trends.csv?from=2026-11-30&to=2026-11-30");
+  assert.equal(trendsExport.status, 200);
+  assert.match(trendsExport.body, /2026-11-30/);
+  assert.match(trendsExport.body, /2\.20/);
   const all = (await request("/reports/summary")).body.data;
   assert.equal(all.sales, "1.10");
   assert.equal(all.payables, "1.50");
@@ -693,6 +720,7 @@ test("financial overview separates date-filtered payments and carried balances b
   assert.equal((await other.request(report)).body.data.purchases, "0.00");
   const member = await prisma.businessMember.create({ data: { businessId: business.id, userId: staff.user.id, role: "EMPLOYEE" } });
   assert.equal((await staffRequest(report)).status, 403);
+  assert.equal((await staffRequest("/reports/trends.csv?from=2026-11-30&to=2026-11-30")).status, 403);
   assert.equal((await staffRequest("/reports/dashboard")).status, 403);
   for (const role of ["ACCOUNTANT", "ADMIN"] as const) {
     await prisma.businessMember.update({ where: { id: member.id }, data: { role } });
@@ -1593,4 +1621,28 @@ test("maintenance removes only scoped expired or revoked sessions and preserves 
   const ids = [claims.jti!, outside.jti!, stale.id, revoked.id];
   const survivors = await prisma.session.findMany({ where: { id: { in: ids } }, select: { id: true } });
   assert.deepEqual(survivors.map(row => row.id).sort(), [claims.jti, outside.jti].sort());
+});
+
+test("authentication maintenance removes expired temporary records and is idempotent", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "maintenance-owner");
+  const business = await catalogueBusiness(send, owner.token, "Maintenance fixture", "RETAIL");
+  const past = new Date(Date.now() - 60_000);
+  const future = new Date(Date.now() + 86_400_000);
+  const tokenOld = await prisma.accountActionToken.create({ data: { userId: owner.user.id, kind: "VERIFY", tokenHash: randomUUID(), expiresAt: past } });
+  const tokenLive = await prisma.accountActionToken.create({ data: { userId: owner.user.id, kind: "RESET", tokenHash: randomUUID(), expiresAt: future } });
+  const invitationOld = await prisma.businessInvitation.create({ data: { businessId: business.id, invitedById: owner.user.id,
+    email: fixture("expired-invite").email, role: "EMPLOYEE", tokenHash: randomUUID(), expiresAt: past } });
+  const invitationLive = await prisma.businessInvitation.create({ data: { businessId: business.id, invitedById: owner.user.id,
+    email: fixture("active-invite").email, role: "EMPLOYEE", tokenHash: randomUUID(), expiresAt: future } });
+  const { cleanupAuthentication } = await import("../src/modules/auth/maintenance.js");
+  const first = await cleanupAuthentication();
+  assert.equal(first.skipped, false);
+  assert.equal(await prisma.accountActionToken.count({ where: { id: tokenOld.id } }), 0);
+  assert.equal(await prisma.businessInvitation.count({ where: { id: invitationOld.id } }), 0);
+  assert.equal(await prisma.accountActionToken.count({ where: { id: tokenLive.id } }), 1);
+  assert.equal(await prisma.businessInvitation.count({ where: { id: invitationLive.id } }), 1);
+  const second = await cleanupAuthentication();
+  assert.equal(second.tokens, 0);
+  assert.equal(second.invitations, 0);
 });

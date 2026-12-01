@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import api from "@/lib/api";
 import { base, query, ResourceNotice, SectionHeading, stock, Tenant, useResource } from "@/components/business/catalogue/client";
 import { documentDate } from "@/components/business/transactions/document";
 import { exportReport, getPreset, presets, reportMoney, type FinancialReport, type Preset } from "@/components/business/reports/reportData";
@@ -80,6 +81,7 @@ function FinancialOverview({ businessId, businessName }: { businessId: string; b
     <SectionHeading title="Financial overview" description={`${businessName} · ${dateLabel}`}>
       {data && <div className="business-actions report-controls">
         <button type="button" className="secondary" onClick={() => exportReport(data, range)}>Export CSV</button>
+        <a className="secondary" href={`${api.defaults.baseURL}${base(businessId)}/reports/trends.csv?${query(range)}`}>Download daily trends CSV</a>
         <button type="button" className="secondary" onClick={() => window.print()}>Print report</button>
       </div>}
     </SectionHeading>

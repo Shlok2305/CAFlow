@@ -149,7 +149,7 @@ export function AssistantChat({ businessId }: { businessId: string }) {
       <header className="assistant-chat-header"><div className="assistant-mark"><Sparkles size={21} aria-hidden="true" /></div>
         <div><span className="page-kicker">Business intelligence</span><h1>AI Business Assistant</h1>
           <p>Ask about recorded business data, reporting periods and source records.</p></div></header>
-      {error && <p role="alert" className="notice error">{error}</p>}
+      {error && <p id="assistant-error" role="alert" className="notice error">{error}</p>}
       <div className="assistant-messages" ref={messagePane} role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions">
         {messageLoading && <div role="status" aria-label="Loading messages" className="resource-loading"><Skeleton /><Skeleton /><Skeleton /></div>}
         {nextCursor && !messageLoading && <button type="button" className="secondary assistant-load-older" disabled={olderLoading} onClick={() => void loadEarlier()}>{olderLoading ? "Loading…" : "Load earlier messages"}</button>}
@@ -165,7 +165,7 @@ export function AssistantChat({ businessId }: { businessId: string }) {
         </article>)}
         {sending && <div role="status" className="assistant-thinking"><Skeleton /><span>Checking business data…</span></div>}
       </div>
-      <form onSubmit={event => void send(event)} className="assistant-input"><label htmlFor="assistant-question">Your question</label>
+      <form onSubmit={event => void send(event)} className="assistant-input" aria-busy={sending} aria-describedby={error ? "assistant-error" : undefined}><label htmlFor="assistant-question">Your question</label>
         <div className="assistant-composer"><textarea id="assistant-question" rows={2} maxLength={4000} placeholder="Ask about sales, stock, balances or compliance…" value={draft} onChange={event => setDraft(event.target.value)} disabled={sending || messageLoading} />
           <button className="primary" disabled={sending || messageLoading || !draft.trim()}><Send size={16} aria-hidden="true" /> Send</button></div>
         <p className="assistant-source-note"><BookOpen size={14} aria-hidden="true" /> Check source records and dates before making decisions.</p></form>

@@ -46,11 +46,11 @@ export default function AccountAction({ mode }: { mode: Mode }) {
     <h1>{title}</h1>
     <p className="intro">{mode === "required" ? "Check your email for a verification link. You can request another below." : mode === "forgot" ? "Enter your email address to receive a password reset link." : "Use the secure link from your email."}</p>
     {(mode === "verify" || mode === "reset") && !token ? <p className="notice error">This link is missing its token.</p> :
-      <form onSubmit={submit} aria-busy={busy}>
+      <form onSubmit={submit} aria-busy={busy} aria-describedby={error ? "account-action-error" : undefined}>
         {(mode === "required" || mode === "forgot") && <label>Email<input name="email" type="email" autoComplete="email" required maxLength={255} value={mode === "required" ? initialEmail : undefined} onChange={mode === "required" ? e => setInitialEmail(e.target.value) : undefined}/></label>}
         {mode === "reset" && <><label>New password<input name="password" type="password" autoComplete="new-password" required minLength={8}/></label><label>Confirm password<input name="confirm" type="password" autoComplete="new-password" required/></label><p className="hint">Use uppercase and lowercase letters and a number.</p></>}
         {message && <p className="notice success" role="status">{message}</p>}
-        {error && <p className="notice error" role="alert">{error}</p>}
+        {error && <p id="account-action-error" className="notice error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? "Working…" : mode === "required" ? "Resend verification" : mode === "forgot" ? "Send reset link" : mode === "verify" ? "Verify email" : "Reset password"}</button>
       </form>}
     <p className="account-switch"><Link href="/login">Back to login</Link></p>

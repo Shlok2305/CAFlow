@@ -5,6 +5,7 @@ import prisma from "../../lib/prisma.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { readAccess, scope } from "./commerce.http.js";
 import { PaymentDecimal as Decimal, paymentAmounts } from "./paymentAmounts.js";
+import { csvHeaders, csvRow } from "./csv.js";
 
 const date = z.iso.date().refine(value => !value.startsWith("0000-"), "Enter a valid date");
 const range = z.strictObject({
@@ -14,6 +15,9 @@ const range = z.strictObject({
   { path: ["to"], message: "End date must be on or after start date" },
 ).refine(({ from, to }) => !from || !to || (Date.parse(to) - Date.parse(from)) / 86400000 <= 366,
   { path: ["to"], message: "Select a report period of at most 367 calendar days" });
+const exportRange = z.strictObject({ from: date.optional(), to: date.optional() }).refine(
+  ({ from, to }) => !from || !to || from <= to,
+  { path: ["to"], message: "End date must be on or after start date" });
 const asDate = (value?: string) => value ? new Date(value + "T00:00:00.000Z") : undefined;
 const money = (amount: Prisma.Decimal | null) => amount?.toFixed(2) ?? "0.00";
 const decimal = (amount: Prisma.Decimal | null) => new Decimal(amount?.toString() ?? "0");
@@ -42,6 +46,35 @@ function groupTrends(rows: TrendRow[], period: "day" | "month") {
 
 export function createReportsRouter() {
   const router = Router();
+  router.get("/:businessId/reports/trends.csv", ...readAccess("viewFinancialOverview"), async (req, res) => {
+    const { from, to } = exportRange.parse(req.query);
+    const target = scope(req);
+    const business = await prisma.business.findFirst({ where: { id: target.businessId, ...target.business }, select: { id: true } });
+    if (!business) throw new AppError("Business not found", 404);
+    csvHeaders(res, "caflow-financial-trends.csv");
+    await csvRow(res, ["Date", "Net posted sales excluding tax", "Posted purchases"], 1);
+    await prisma.$transaction(async tx => {
+      let cursor: string | null = null;
+      for (;;) {
+        const after: Prisma.Sql = cursor ? Prisma.sql`AND d.date > ${cursor}::date` : Prisma.empty;
+        const rows: TrendRow[] = await tx.$queryRaw<TrendRow[]>`
+          SELECT to_char(date, 'YYYY-MM-DD') AS day, to_char(date, 'YYYY-MM') AS month,
+            sum(sales) AS sales, sum(purchases) AS purchases
+          FROM (
+            SELECT d.date, d.total - d.tax AS sales, 0::numeric AS purchases
+              FROM "SalesInvoice" d WHERE d."businessId" = ${business.id} AND d.status = 'POSTED' ${dateFilter(from, to)} ${after}
+            UNION ALL
+            SELECT d.date, 0::numeric AS sales, d.total AS purchases
+              FROM "Purchase" d WHERE d."businessId" = ${business.id} AND d.status = 'POSTED' ${dateFilter(from, to)} ${after}
+          ) activity GROUP BY date ORDER BY date LIMIT 250
+        `;
+        for (const row of rows) if (!await csvRow(res, [row.day, money(row.sales), money(row.purchases)], 1)) return;
+        if (rows.length < 250 || res.destroyed) return;
+        cursor = rows.at(-1)!.day;
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120000 });
+    res.end();
+  });
   router.get("/:businessId/reports/dashboard", ...readAccess("viewFinancialOverview"), async (req, res) => {
     const { from, to } = range.parse(req.query);
     const posted = { ...scope(req), status: "POSTED" as const };

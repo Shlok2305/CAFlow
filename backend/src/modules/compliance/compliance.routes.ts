@@ -5,8 +5,9 @@ import prisma from "../../lib/prisma.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { readAccess, scope } from "../commerce/commerce.http.js";
 import { gstin, stateCode } from "../commerce/gst.validation.js";
-import { isoDate, reportPeriod, reportQuery, toDate } from "./compliance.dates.js";
+import { calendarDate as isoDateSchema, isoDate, reportPeriod, reportQuery, taxPeriod as taxPeriodSchema, toDate } from "./compliance.dates.js";
 import { registerTasks } from "./compliance.tasks.js";
+import { csvHeaders, csvRow } from "../commerce/csv.js";
 
 const read = readAccess("viewFinancialOverview");
 const Decimal = Prisma.Decimal.clone({ precision: 48 });
@@ -153,6 +154,38 @@ export function createComplianceRouter() {
   const router = Router();
   const path = "/:businessId/compliance";
   registerTasks(router, path + "/tasks");
+
+  router.get(path + "/register.csv", ...read, async (req, res) => {
+    const params = z.strictObject({ kind: z.enum(["sales", "purchases"]),
+      from: isoDateSchema.optional(), to: isoDateSchema.optional(), taxPeriod: taxPeriodSchema.optional() }).parse(req.query);
+    const period = reportPeriod(reportQuery.parse({ from: params.from, to: params.to, taxPeriod: params.taxPeriod }));
+    const target = scope(req);
+    const where = { ...target, date: { gte: toDate(period.from), lte: toDate(period.to) },
+      status: { in: ["POSTED", "CANCELLED"] } } satisfies Prisma.PurchaseWhereInput;
+    const business = await prisma.business.findFirst({ where: { id: target.businessId, ...target.business },
+      select: { gstNumber: true } });
+    if (!business) throw new AppError("Business not found", 404);
+    csvHeaders(res, `caflow-gst-${params.kind}-${period.from}-${period.to}.csv`);
+    await csvRow(res, ["Document number", "Date", "Status", "GST record", "Party", "Supplier GSTIN", "Recipient GSTIN",
+      "Supply state", "Transaction type", "Document total", "Recorded tax", "Taxable value", "CGST", "SGST", "UTGST", "IGST", "Review notes"]);
+    await prisma.$transaction(async tx => {
+      let cursor: string | undefined;
+      for (;;) {
+        const options = { where, select: documentSelect, orderBy: [{ date: "desc" }, { id: "desc" }] as Prisma.PurchaseOrderByWithRelationInput[],
+          take: 200, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) };
+        const documents = params.kind === "sales" ? await tx.salesInvoice.findMany(options) : await tx.purchase.findMany(options);
+        if (!documents.length) return;
+        const rows = register(documents, business.gstNumber, params.kind === "sales" ? "outward" : "inward").entries;
+        for (const row of rows) if (!await csvRow(res, [row.number, row.date, row.status, row.completeness,
+          row.partyName ?? "", row.supplierGstin ?? "", row.recipientGstin ?? "", row.placeOfSupplyStateCode ?? "",
+          row.transactionType ?? "", row.total, row.recordedTax, ...taxKeys.map(key => row.tax?.[key] ?? ""),
+          row.reviewReasons.join("; ")])) return;
+        if (documents.length < 200 || res.destroyed) return;
+        cursor = documents.at(-1)!.id;
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120000 });
+    res.end();
+  });
 
   router.get(path + "/report", ...read, async (req, res) => {
     const period = reportPeriod(reportQuery.parse(req.query));

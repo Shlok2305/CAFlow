@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import api from "@/lib/api";
 import { Badge } from "@/components/ui";
 import { useState, type FormEvent } from "react";
 import { base, query, ResourceNotice, SectionHeading, useResource } from "../catalogue/client";
@@ -94,10 +95,11 @@ function TaxFigures({ rows }: { rows: [string, TaxParts][] }) {
   </table></div>;
 }
 
-function Register({ rows, kind, period }: { rows: RegisterRow[]; kind: "sales" | "purchases"; period: Report["period"] }) {
+function Register({ rows, kind, period, businessId }: { rows: RegisterRow[]; kind: "sales" | "purchases"; period: Report["period"]; businessId: string }) {
   return <section className="business-card catalogue-panel">
     <div className="catalogue-subheading"><h2>{kind === "sales" ? "Sales tax register" : "Purchase tax register"}</h2>
       <button className="secondary" disabled={!rows.length} onClick={() => exportRegister(rows, kind, period)}>Export CSV</button>
+      <a className="secondary" href={`${api.defaults.baseURL}${base(businessId)}/compliance/register.csv?${query({ kind, from: period.from, to: period.to })}`}>Download full CSV</a>
     </div>
     {!rows.length ? <p className="catalogue-empty">No posted or cancelled documents in this period.</p>
       : <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
@@ -187,8 +189,8 @@ export function GstReport({ business }: { business: BusinessSummary }) {
       {!!report.warnings.length && <ul className="notice financial-warning" aria-label="GST review warnings">
         {report.warnings.map(warning => <li key={warning}>{warning}</li>)}
       </ul>}
-      <Register rows={report.sales} kind="sales" period={report.period} />
-      <Register rows={report.purchases} kind="purchases" period={report.period} />
+      <Register rows={report.sales} kind="sales" period={report.period} businessId={business.id} />
+      <Register rows={report.purchases} kind="purchases" period={report.period} businessId={business.id} />
       <section className="business-card catalogue-panel">
         <div className="catalogue-subheading"><h2>GSTR-1 preparation</h2></div>
         <p className="business-lede">Review outward supplies and reconcile the figures before filing through the GST Portal.</p>

@@ -35,3 +35,7 @@ $env:JWT_SECRET = node -e "process.stdout.write(require('node:crypto').randomByt
 Supply the trusted frontend Origin header when exercising register, login or logout from a command-line client. Preserve its cookie jar for /me and logout.
 
 After verifying the intended database, run npm run sessions:cleanup to remove expired or revoked sessions. Those records are eligible immediately. Schedule explicitly according to operational retention requirements. Cleanup is independent of access enforcement.
+
+For production, schedule `npm run auth:cleanup` as a single periodic job (for example hourly) with the production database credentials. It removes only expired/revoked sessions, expired account-action tokens and expired invitations. A PostgreSQL advisory transaction lock makes overlapping runs on multiple instances safe and idempotent. Monitor the exit status and counts; keep the job outside web request handling. Do not run it against an unverified database target. Audit and financial records are never removed.
+
+Authorized CSV downloads use `GET /api/v1/businesses/:businessId/reports/trends.csv` and `GET /api/v1/businesses/:businessId/compliance/register.csv?kind=sales|purchases`. They read in bounded batches and stream the response; the on-screen report safety limits remain separate. Keep a proxy download timeout above the backend's two-minute export transaction timeout, or shorten the requested period.

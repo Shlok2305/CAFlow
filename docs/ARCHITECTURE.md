@@ -22,7 +22,7 @@ The API signs HS256 claims sub (user UUID), jti (session UUID), iat, exp, iss (c
 
 | Route under /api/v1/auth | Contract |
 |---|---|
-| POST /register | Validates and creates an account, returns safe user fields with 201. Duplicate email returns 409. |
+| POST /register | Validates input and returns the same generic 201 response for new and existing addresses, with no account data. New accounts receive a verification email. |
 | POST /login | Creates a session, issues its cookie, returns safe user fields. Invalid credentials return 401. |
 | GET /me | Returns id, name, email and createdAt for a valid session, or 401. Responses use no-store. |
 | POST /logout | Revokes the presented session and clears its cookie. Repeated logout succeeds. A database failure is an error. |
@@ -114,6 +114,8 @@ Inventory costing starts with the additive costing migration. Existing positive 
 `GET /api/v1/businesses/:businessId/reports/summary` is limited to owners, admins and accountants. Net revenue is posted sales after discounts and excluding collected sales tax. Gross profit subtracts COGS and estimated operating profit also subtracts recorded operating expenses. Profit figures are withheld if any posted sale in the report lacks a reliable snapshot. Inventory valuation is live, includes archived on-hand stock, and is withheld whenever positive on-hand stock is uncosted.
 
 The dashboard uses `GET /api/v1/businesses/:businessId/reports/dashboard` for its monthly net revenue, gross profit and current inventory value. This authorized read runs only the sales and valuation aggregates in one repeatable-read snapshot and applies the same incomplete-cost rules as the full report. The detailed report retains its existing contract and calculations; the frontend loads its chart code separately.
+
+For larger periods, authorized `reports/trends.csv` groups posted sales and purchases by day in PostgreSQL and streams 250 day batches from a repeatable-read snapshot. The GST `compliance/register.csv` export processes 200 documents and their items per batch in a repeatable-read snapshot and streams safe CSV cells. These export routes do not load entire histories into Node memory. On-screen reports retain explicit 367-day and 2,000-document limits; they fail rather than truncate. Existing document indexes cover business/status/date/id ordering, so no speculative index was added.
 
 Transaction totals use document and expense dates. Payment flows use payment dates. Recorded net cash movement is customer payments received less supplier payments made and recorded expenses. It does not represent an account balance. Receivables and payables carry forward through the selected end date. Reports use current cancellation status and therefore do not reconstruct what was known on earlier dates.
 

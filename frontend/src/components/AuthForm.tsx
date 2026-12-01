@@ -31,7 +31,6 @@ export default function AuthForm({registering=false,registered=false}:{registeri
     }catch(failure){
       const status=isAxiosError(failure)?failure.response?.status:undefined;
       if(status===429)setError("Too many attempts. Please try again later.");
-      else if(status===409 && registering)setError("This email is already registered. Log in to continue.");
       else if(status===401)setError("Invalid email or password.");
       else if(status===403 && !registering){router.replace(`/verification-required?email=${encodeURIComponent(email)}`);return;}
       else if(status===400)setError("Check your details and try again.");
@@ -43,7 +42,7 @@ export default function AuthForm({registering=false,registered=false}:{registeri
     <h1>{registering?"Create your account":"Welcome back"}</h1>
     <p className="intro">{registering?"Set up your CAFlow workspace.":"Log in to your CAFlow workspace."}</p>
     {registered && <p className="notice success" role="status">Check your email to verify your account before logging in.</p>}
-    <form onSubmit={submit} aria-busy={busy}>
+    <form onSubmit={submit} aria-busy={busy} aria-describedby={error?"auth-form-error":undefined}>
       {registering && <label>Full name<input name="name" autoComplete="name" required minLength={2} maxLength={100}/></label>}
       <label>Email<input name="email" type="email" autoComplete="email" required maxLength={255}/></label>
       <div><label htmlFor="password">Password</label><div className="password-wrap">
@@ -51,7 +50,7 @@ export default function AuthForm({registering=false,registered=false}:{registeri
         <button type="button" className="visibility" aria-label={visible?"Hide password":"Show password"} aria-pressed={visible} onClick={()=>setVisible(!visible)}>{visible?"Hide":"Show"}</button>
       </div>{registering && <p id="password-help" className="hint">Use 8 or more characters with uppercase, lowercase and a number. Maximum 72 UTF-8 bytes.</p>}</div>
       {registering && <label>Confirm password<input name="confirm" type={visible?"text":"password"} required autoComplete="new-password"/></label>}
-      {error && <p className="notice error" role="alert">{error}</p>}
+      {error && <p id="auth-form-error" className="notice error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy?(registering?"Creating account…":"Logging in…"):(registering?"Create account":"Log in")}</button>
     </form>
     <p className="account-switch">{registering?"Already have an account? ":"New to CAFlow? "}<Link href={registering?"/login":"/register"}>{registering?"Log in":"Create an account"}</Link></p>

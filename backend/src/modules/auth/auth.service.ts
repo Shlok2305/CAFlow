@@ -30,7 +30,8 @@ export const registerUser = async (
 ): Promise<RegisteredUserResponse> => {
   const { name, email, password } = input;
 
-  // 1. Check if user already exists with this email
+  // Equalize the expensive password work before checking whether the address exists.
+  const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
   const existingUser = await prisma.user.findUnique({
     where: { email },
   });
@@ -39,10 +40,7 @@ export const registerUser = async (
     throw new AppError("Email is already registered", 409);
   }
 
-  // 2. Hash password
-  const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-
-  // 3. Create user in database with hashed password
+  // Create user in database with hashed password.
   try {
     const user = await prisma.user.create({
       data: {

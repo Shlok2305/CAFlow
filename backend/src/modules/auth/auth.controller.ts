@@ -4,6 +4,7 @@ import * as authService from "./auth.service.js";
 import * as accountService from "./account.service.js";
 import { COOKIE_NAME, cookieOptions, verifiedClaims } from "./session.js";
 import prisma from "../../lib/prisma.js";
+import { AppError } from "../../middleware/errorHandler.js";
 
 export const register = async (
   req: Request,
@@ -12,19 +13,17 @@ export const register = async (
 ): Promise<void> => {
   try {
     const validatedData = registerSchema.parse(req.body);
-    const user = await authService.registerUser(validatedData);
-
+    await authService.registerUser(validatedData);
     res.status(201).json({
       success: true,
-      message: "User registered successfully",
-      data: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        createdAt: user.createdAt,
-      },
+      message: "If this address can be registered, check its email for a verification link.",
     });
   } catch (error) {
+    if (error instanceof AppError && error.statusCode === 409) {
+      res.status(201).json({ success: true,
+        message: "If this address can be registered, check its email for a verification link." });
+      return;
+    }
     next(error);
   }
 };
