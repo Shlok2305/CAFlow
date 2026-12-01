@@ -24,6 +24,7 @@ jobs:
         working-directory: backend
     env:
       TEST_DATABASE_URL: postgresql://caflow_test:synthetic_ci_only@127.0.0.1:5432/caflow_test?schema=public
+      DATABASE_URL: postgresql://caflow_test:synthetic_ci_only@127.0.0.1:5432/caflow_test?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,8 +35,6 @@ jobs:
       - run: npm ci
       - run: npm run prisma:generate
       - run: npm run prisma:validate
-        env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
       - run: npm run build
       - run: npm run test:unit
       - run: npm run test:integration
