@@ -9,6 +9,8 @@
 
 Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses, payments, financial reporting and GST assistance are implemented. Review legacy inventory costing before relying on profit or valuation figures. Cash reports show recorded movement separately from account balances. Review legacy or out-of-scope GST records and reconcile potential ITC with supporting evidence before filing. Compliance reminders are manual. The read-only AI assistant defaults to mock mode, with Gemini restricted to verified synthetic local test data. CAF-016A-3 adds email invitations and team management. Product images and ownership transfer remain future work.
 
+CAF-016B-1 establishes the shared light/dark design tokens, reusable UI primitives, a responsive application shell, refreshed public/auth pages and a clearer real-data overview. Functional detail pages can adopt the new primitives incrementally in later UI milestones.
+
 CAF-015C adds the repeatable `backend` demo seed and confirms Gemini 3.5 Flash-Lite function calling on synthetic `caflow_test` data. Financial, inventory, compliance, multi-turn, source and period, quota rejection, and tenant-boundary checks passed. Keep the synthetic-data attestation scoped to the verified test process. The development demo uses mock AI and unregistered businesses.
 
 ## Dependency advisories
