@@ -13,7 +13,8 @@
     "prebuild": "npm run prisma:generate",
     "test:unit": "node --import tsx --test test/auth-rate-limit.test.ts test/errors.test.ts",
     "test:integration": "node --import tsx --test test/integration.test.ts",
-    "sessions:cleanup": "tsx src/scripts/cleanupSessions.ts"
+    "sessions:cleanup": "tsx src/scripts/cleanupSessions.ts",
+    "seed:demo": "tsx src/scripts/seedDemo.ts"
   },
   "keywords": [],
   "author": "",

@@ -5,3 +5,9 @@ CAFlow is a multi-tenant finance and GST compliance-support application for Indi
 Use Node.js 24 and PostgreSQL 18 for local development. Install each application's dependencies from its own directory. Follow the [backend setup](backend/README.md) and [frontend setup](frontend/README.md), then run each application's dev script in a separate terminal.
 
 See [architecture](docs/ARCHITECTURE.md), [milestones](docs/ROADMAP.md), and [open tasks](docs/TASKS.md).
+
+## Local demo
+
+After configuring and migrating the local backend database, run `npm run seed:demo` from `backend`. The command creates the `developer@caflow.example` account and an ignored `backend/.env.demo` file containing its generated password. Open that file privately to log in. You can also set `DEMO_PASSWORD` in your local process before the first run. Rerunning the command fills missing demo fixtures without duplicating records. The two businesses are Demo Retail Store and Demo Clothing Store, both unregistered for GST.
+
+The command accepts only verified loopback `caflow` or `caflow_test` databases and refuses production. Gemini remains on the mock provider for local development. Real free-tier calls require an API key and explicit synthetic-data verification on `caflow_test`. See the [backend setup](backend/README.md) for the relevant environment variables.

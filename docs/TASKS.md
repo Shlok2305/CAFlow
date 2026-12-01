@@ -8,6 +8,8 @@
 
 Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses, payments, financial reporting and GST assistance are implemented. Review legacy inventory costing before relying on profit or valuation figures. Cash reports show recorded movement separately from account balances. Review legacy or out-of-scope GST records and reconcile potential ITC with supporting evidence before filing. Compliance reminders are manual. The read-only AI assistant defaults to mock mode, with Gemini restricted to verified synthetic local test data. Product images, invitations, ownership transfer and member management remain future work.
 
+CAF-015C adds the repeatable `backend` demo seed and confirms Gemini 3.5 Flash-Lite function calling on synthetic `caflow_test` data. Financial, inventory, compliance, multi-turn, source and period, quota rejection, and tenant-boundary checks passed. Keep the synthetic-data attestation scoped to the verified test process. The development demo uses mock AI and unregistered businesses.
+
 ## Dependency advisories
 
 The CAF-015 SDK install exposed a critical Windows command-injection advisory in Prisma's transitive `cross-spawn` 7.0.6. A package override now resolves it to 7.1.2. The remaining production-only audit reports the three Prisma/effect high entries tracked below.

@@ -12,6 +12,10 @@ Installation and generation work before database configuration. For local runtim
 
 Run npm run dev for development. npm run build generates the Prisma client and compiles TypeScript. npm start runs the compiled service. GET /api/v1/health checks process availability and GET /api/v1/db-health checks connectivity.
 
+Run `npm run seed:demo` to create the local CAFlow Developer account and synthetic Retail and Clothing businesses. Its password is generated in the ignored `.env.demo` file unless `DEMO_PASSWORD` is set privately. Use `developer@caflow.example` at the login page. The seed only accepts verified local `caflow` or `caflow_test`, uses the registration service and normal business APIs, and can be rerun safely. It creates products and variants, inventory movements, contacts, posted documents, payments, expenses, low-stock examples and manual compliance tasks. Demo GST registration is unregistered, with no GSTIN.
+
+`AI_PROVIDER=mock` is the development default. For real Gemini calls, configure `GEMINI_API_KEY` privately and use a verified synthetic `caflow_test` database with `AI_PROVIDER=gemini` and `AI_SYNTHETIC_DATA_VERIFIED=true` in the invoking process. Confirm the database contains only synthetic data before enabling that flag. The configured model is `gemini-3.5-flash-lite`. Provider calls, including tool rounds, count toward shared database-backed limits.
+
 Run npm run test:unit for isolated HTTP and error tests. For integration tests, set TEST_DATABASE_URL privately in the invoking process to a dedicated local PostgreSQL database named caflow_test. The integration suite uses existing migrations and synthetic accounts. npm run test:integration runs that suite and npm test runs both suites. Treat any nonzero exit as a failure.
 
 ## Session operations
