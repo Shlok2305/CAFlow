@@ -13,7 +13,7 @@ function periodLabel(value: string, grouping: "daily" | "monthly") {
 }
 
 function TrendTable({ rows, grouping }: { rows: ReportPeriod[]; grouping: "daily" | "monthly" }) {
-  return <div className="catalogue-scroll">
+  return <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table">
     <table className="catalogue-table">
       <thead><tr><th scope="col">Period</th><th scope="col">Net sales</th><th scope="col">Posted purchases</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.period}>

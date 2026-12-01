@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import { Badge, ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
@@ -46,13 +46,15 @@ export function Payments({ business, documentId, kind, posted }: {
   const [requestId, setRequestId] = useState<string>();
   const [cancelling, setCancelling] = useState<Payment>();
   const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState("");
   const canCancel = business.role === "OWNER" || business.role === "ADMIN";
   const canRecord = posted && canWriteDocument(business, kind) && data && data.paymentStatus !== "PAID";
 
   async function record(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!requestId || pending) return;
+    if (!requestId || submitting.current) return;
+    submitting.current = true;
     const fields = new FormData(event.currentTarget);
     const field = (name: string) => String(fields.get(name) ?? "").trim();
     setPending(true);
@@ -68,6 +70,7 @@ export function Payments({ business, documentId, kind, posted }: {
     } catch (failure) {
       setError(requestError(failure));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -99,7 +102,7 @@ export function Payments({ business, documentId, kind, posted }: {
       <div><dt>Paid amount</dt><dd>{documentMoney(data.paidAmount)}</dd></div>
       <div><dt>Outstanding balance</dt><dd>{documentMoney(data.outstanding)}</dd></div>
     </dl>}
-    {requestId && <form className="catalogue-inline-form" onSubmit={record} aria-busy={pending}>
+    {requestId && <form className="catalogue-inline-form" onSubmit={record} aria-busy={pending} aria-describedby={error ? "payment-form-error" : undefined}>
       <fieldset className="business-fields" disabled={pending}>
         <label>Amount (INR)<input name="amount" required inputMode="decimal" pattern="[0-9]{1,16}(\.[0-9]{1,2})?" defaultValue={data?.outstanding} /></label>
         <label>Payment date<input name="date" type="date" required defaultValue={localDate()} /></label>
@@ -119,9 +122,9 @@ export function Payments({ business, documentId, kind, posted }: {
     </form>}
     <ConfirmDialog open={!!cancelling} title="Cancel payment" description={`Cancel the ${documentMoney(cancelling?.amount ?? "0")} payment?`}
       confirmLabel="Cancel payment" busy={pending} close={() => setCancelling(undefined)} confirm={() => void cancel()} />
-    {error && <p className="notice error" role="alert">{error}</p>}
+    {error && <p id="payment-form-error" className="notice error" role="alert">{error}</p>}
     {data && data.payments.length === 0 && <p className="catalogue-empty">No payments recorded.</p>}
-    {!!data?.payments.length && <div className="catalogue-scroll"><table className="catalogue-table">
+    {!!data?.payments.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
       <thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th>Details</th>{canCancel && <th>Actions</th>}</tr></thead>
       <tbody>{data.payments.map(payment => <tr key={payment.id}>
         <th scope="row">{documentDate(payment.date)}</th><td>{methods[payment.paymentMethod]}</td>

@@ -7,6 +7,7 @@ import { aiConfig } from "./assistant.config.js";
 import { respond } from "./assistant.provider.js";
 
 const id = z.uuid();
+const historyQuery = z.strictObject({ before: id.optional() });
 const question = z.strictObject({ content: z.string().trim().min(1).max(4000) });
 const active = new Set<string>();
 export function createAssistantRouter() {
@@ -26,9 +27,18 @@ export function createAssistantRouter() {
   });
   router.get(path + "/conversations/:conversationId", ...readAccess("viewAssistant"), async (req, res) => {
     const row = await prisma.aiConversation.findFirst({ where: { id: id.parse(req.params.conversationId), businessId: req.businessAccess!.id,
-      userId: req.businessAccess!.userId }, include: { messages: { orderBy: { createdAt: "asc" }, take: 100 } } });
+      userId: req.businessAccess!.userId } });
     if (!row) throw new AppError("Conversation not found", 404);
-    res.json({ success: true, data: row });
+    const { before } = historyQuery.parse(req.query);
+    if (before && !await prisma.aiMessage.findFirst({ where: { id: before, conversationId: row.id }, select: { id: true } })) {
+      throw new AppError("Message not found", 404);
+    }
+    const messages = await prisma.aiMessage.findMany({ where: { conversationId: row.id },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 41,
+      ...(before ? { cursor: { id: before }, skip: 1 } : {}),
+    });
+    res.json({ success: true, data: { ...row, messages: messages.slice(0, 40).reverse(),
+      nextCursor: messages.length > 40 ? messages[39]!.id : null } });
   });
   router.delete(path + "/conversations/:conversationId", ...writeAccess("viewAssistant"), async (req, res) => {
     const result = await prisma.aiConversation.deleteMany({ where: { id: id.parse(req.params.conversationId),

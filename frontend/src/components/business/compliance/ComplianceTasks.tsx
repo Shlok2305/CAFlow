@@ -75,7 +75,7 @@ export function ComplianceTasks({ business }: { business: BusinessSummary }) {
     {error && <p className="notice error" role="alert">{error}</p>}
     <ResourceNotice {...resource} />
     {resource.response?.data.length === 0 && <p className="catalogue-empty">No compliance tasks yet.</p>}
-    {!!resource.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+    {!!resource.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
       <thead><tr><th>Task</th><th>Period and due date</th><th>Status</th><th>Source and notes</th><th>Actions</th></tr></thead>
       <tbody>{resource.response.data.map(item => <tr key={item.id}>
         <th scope="row">{item.title}<small>{item.description}</small></th>

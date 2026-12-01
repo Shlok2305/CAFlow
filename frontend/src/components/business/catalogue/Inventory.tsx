@@ -51,7 +51,7 @@ export function Inventory({ business, lowOnly = false }: { business: BusinessSum
         </select></label>
       </div>
       <ResourceNotice {...quantities} />
-      {!!quantities.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!quantities.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Product</th><th>SKU / variant</th><th>On hand</th><th>Threshold</th>
           <th>Price</th>{showCosts(business) && <th>Average cost</th>}</tr></thead>
         <tbody>{quantities.response.data.map(row => {
@@ -183,7 +183,7 @@ export function MovementHistory({ business }: { business: BusinessSummary }) {
       {(variants.response?.pagination?.totalPages ?? 0) > 1 &&
         <Pager pagination={variants.response?.pagination} change={page => { setVariantId(""); setVariantPage(page); setPage(1); }} />}
       <ResourceNotice {...movements} />
-      {!!movements.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!movements.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>When</th><th>Product / SKU</th><th>Movement</th><th>Quantity</th><th>Balance</th><th>Reason</th><th>Recorded by</th></tr></thead>
         <tbody>{movements.response.data.map(row => <tr key={row.id}>
           <td>{date.format(new Date(row.createdAt))}</td>

@@ -87,7 +87,7 @@ function downloadCsv(name: string, period: Report["period"], rows: string[][], n
 }
 
 function TaxFigures({ rows }: { rows: [string, TaxParts][] }) {
-  return <div className="catalogue-scroll"><table className="catalogue-table">
+  return <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
     <thead><tr><th scope="col">Supplies</th>{taxLabels.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(([name, values]) => <tr key={name}><th scope="row">{name}</th>
       {taxFields.map(field => <td key={field}>{reportMoney(values[field])}</td>)}</tr>)}</tbody>
@@ -100,7 +100,7 @@ function Register({ rows, kind, period }: { rows: RegisterRow[]; kind: "sales" |
       <button className="secondary" disabled={!rows.length} onClick={() => exportRegister(rows, kind, period)}>Export CSV</button>
     </div>
     {!rows.length ? <p className="catalogue-empty">No posted or cancelled documents in this period.</p>
-      : <div className="catalogue-scroll"><table className="catalogue-table">
+      : <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Document</th><th>Party and place of supply</th><th>Status</th><th>Recorded tax</th>
           {taxLabels.map(label => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>

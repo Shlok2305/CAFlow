@@ -109,7 +109,7 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
       </div>
       <ResourceNotice {...resource} />
       {resource.response?.data.length === 0 && <p className="catalogue-empty">No {kind} match these filters.</p>}
-      {!!resource.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!resource.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Name</th><th>Contact</th><th>GST number</th><th>Status</th><th>Details</th></tr></thead>
         <tbody>{resource.response.data.map(contact => <tr key={contact.id}>
           <th scope="row">{contact.name}</th>

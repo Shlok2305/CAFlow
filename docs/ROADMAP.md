@@ -28,4 +28,5 @@
 | CAF-016A-4 | Audit logging and production safeguards | Implemented locally; infrastructure pending |
 | CAF-016B-1 | Design system and application shell | Implemented and visually verified locally |
 | CAF-016B-2 | Functional page redesign across business and financial modules | Implemented and visually verified locally |
+| CAF-016B-3 | Performance, responsiveness and accessibility | Implemented and verified locally |
 | CAF-016 | Production readiness and deployment | Planned |

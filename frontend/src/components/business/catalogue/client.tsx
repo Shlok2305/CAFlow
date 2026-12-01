@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isAxiosError } from "axios";
 import api from "@/lib/api";
 import { useBusiness, type BusinessSummary } from "../BusinessProvider";
@@ -47,23 +47,39 @@ export function requestError(error: unknown) {
     if (status === 403) return "You don’t have permission for this action.";
     if (status === 404) return "This record is unavailable in the selected business.";
     if (status === 409) return error.response?.data.message ?? "The change conflicts with an existing record.";
+    if (!error.response) return "Connection interrupted. Check your network and retry.";
   }
   return "We couldn’t complete the request. Try again.";
 }
 
-export function useResource<T, Meta = object>(path: string) {
+function searchChangedOnly(previous: string | null, current: string) {
+  if (!previous) return false;
+  const before = new URL(previous, "http://caflow.local");
+  const after = new URL(current, "http://caflow.local");
+  const changed = before.searchParams.get("q") !== after.searchParams.get("q");
+  before.searchParams.delete("q"); after.searchParams.delete("q");
+  return changed && before.pathname === after.pathname && before.search === after.search;
+}
+
+export function useResource<T, Meta = object>(path: string | null) {
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<Result<T, Meta>>();
+  const previousPath = useRef<string | null>(null);
   const key = `${path}:${version}`;
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
-    void api.get<Response<T> & Meta>(path, { signal: controller.signal, timeout: 10000 })
-      .then(({ data }) => { if (!controller.signal.aborted) setResult({ key, response: data }); })
-      .catch((error: unknown) => { if (!controller.signal.aborted) setResult({ key, error: requestError(error) }); });
-    return () => controller.abort();
+    const delay = searchChangedOnly(previousPath.current, path) ? 250 : 0;
+    previousPath.current = path;
+    const timer = window.setTimeout(() => {
+      void api.get<Response<T> & Meta>(path, { signal: controller.signal, timeout: 10000 })
+        .then(({ data }) => { if (!controller.signal.aborted) setResult({ key, response: data }); })
+        .catch((error: unknown) => { if (!controller.signal.aborted) setResult({ key, error: requestError(error) }); });
+    }, delay);
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [path, key]);
   const current = result?.key === key ? result : undefined;
-  return { ...current, pending: !current, reload: () => setVersion(count => count + 1) };
+  return { ...current, pending: !!path && !current, reload: () => setVersion(count => count + 1) };
 }
 
 export function Tenant({ children }: { children: (business: BusinessSummary) => ReactNode }) {

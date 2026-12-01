@@ -40,6 +40,26 @@ function groupTrends(rows: TrendRow[], period: "day" | "month") {
 
 export function createReportsRouter() {
   const router = Router();
+  router.get("/:businessId/reports/dashboard", ...readAccess("viewFinancialOverview"), async (req, res) => {
+    const { from, to } = range.parse(req.query);
+    const posted = { ...scope(req), status: "POSTED" as const };
+    const stock = { businessId: posted.businessId, currentStock: { gt: 0 }, product: { business: posted.business } };
+    const [sales, valuation] = await prisma.$transaction(async tx => Promise.all([
+      tx.salesInvoice.aggregate({ where: { ...posted, date: { gte: asDate(from), lte: asDate(to) } },
+        _sum: { total: true, tax: true, costOfGoodsSold: true }, _count: { _all: true, costOfGoodsSold: true } }),
+      tx.productVariant.aggregate({ where: stock, _sum: { inventoryValue: true },
+        _count: { _all: true, inventoryValue: true } }),
+    ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const netRevenue = decimal(sales._sum.total).minus(sales._sum.tax ?? 0);
+    const incompleteSaleCount = sales._count._all - sales._count.costOfGoodsSold;
+    const uncostedVariantCount = valuation._count._all - valuation._count.inventoryValue;
+    res.json({ success: true, data: {
+      netRevenue: money(netRevenue),
+      grossProfit: incompleteSaleCount ? null : netRevenue.minus(sales._sum.costOfGoodsSold ?? 0).toFixed(2),
+      inventoryValue: uncostedVariantCount ? null : money(valuation._sum.inventoryValue),
+      incompleteSaleCount, uncostedVariantCount,
+    } });
+  });
   router.get("/:businessId/reports/summary", ...readAccess("viewFinancialOverview"), async (req, res) => {
     const { from, to, detail } = range.parse(req.query);
     const date = { gte: asDate(from), lte: asDate(to) };

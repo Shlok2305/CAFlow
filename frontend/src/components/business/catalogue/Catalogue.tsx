@@ -33,7 +33,7 @@ export function Catalogue({ business }: { business: BusinessSummary }) {
         </select></label>
       </div>
       <ResourceNotice {...products} />
-      {!!products.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!products.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Product</th><th>Category</th><th>Variants</th><th>Selling price</th><th>Status</th></tr></thead>
         <tbody>{products.response.data.map(product => <tr key={product.id}>
           <th scope="row"><Link className="text-link" href={`/products/${product.id}`}>{product.name}</Link>
@@ -87,7 +87,7 @@ function ProductDetailsBody({ business, product, reload }: {
       <div className="catalogue-subheading"><h2>Variants</h2>
         {manage && business.businessType === "CLOTHING" && <button className="secondary" onClick={() => setVariant("new")}>Add variant</button>}
       </div>
-      <div className="catalogue-scroll"><table className="catalogue-table">
+      <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>SKU</th><th>Variant</th><th>Barcode</th><th>Price</th>{showCosts(business) && <th>Cost</th>}
           <th>In stock</th><th>Threshold</th>{manage && <th>Actions</th>}</tr></thead>
         <tbody>{product.variants.map(row => <tr key={row.id}>
@@ -186,7 +186,7 @@ export function Categories({ business }: { business: BusinessSummary }) {
         </select></label>
       </div>
       <ResourceNotice {...categories} />
-      {!!categories.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!categories.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Category</th><th>Status</th>{canManage(business) && <th>Actions</th>}</tr></thead>
         <tbody>{categories.response.data.map(category => <tr key={category.id}>
           <th scope="row">{category.name}</th><td><Badge tone={category.active ? "success" : "neutral"}>{category.active ? "Active" : "Archived"}</Badge></td>

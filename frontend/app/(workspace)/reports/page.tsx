@@ -1,10 +1,14 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { base, query, ResourceNotice, SectionHeading, stock, Tenant, useResource } from "@/components/business/catalogue/client";
 import { documentDate } from "@/components/business/transactions/document";
 import { exportReport, getPreset, presets, reportMoney, type FinancialReport, type Preset } from "@/components/business/reports/reportData";
-import { SalesTrends } from "@/components/business/reports/SalesTrends";
+const SalesTrends = dynamic(() => import("@/components/business/reports/SalesTrends").then(module => module.SalesTrends), {
+  ssr: false,
+  loading: () => <section className="business-card catalogue-panel" role="status">Loading sales and purchase trends…</section>,
+});
 
 function ReportSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <section className="business-card catalogue-panel">
@@ -24,7 +28,7 @@ function Performance({ data }: { data: FinancialReport }) {
   return <div className="financial-columns">
     <ReportSection title="Top-selling products" description="Ranked by net sales revenue.">
       {data.topProducts.length === 0 ? <p className="catalogue-empty">No posted product sales in this period.</p>
-        : <div className="catalogue-scroll"><table className="catalogue-table">
+        : <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
           <thead><tr><th scope="col">Product</th><th scope="col">Quantity sold</th><th scope="col">Net sales</th></tr></thead>
           <tbody>{data.topProducts.map((row, index) => <tr key={index}>
             <th scope="row">{row.name}</th><td>{stock(row.quantity)}</td><td>{reportMoney(row.revenue)}</td>
@@ -33,7 +37,7 @@ function Performance({ data }: { data: FinancialReport }) {
     </ReportSection>
     <ReportSection title="Low-stock products" description="Current stock and thresholds for active variants.">
       {data.lowStock.length === 0 ? <p className="catalogue-empty">No variants are at or below their threshold.</p>
-        : <div className="catalogue-scroll"><table className="catalogue-table">
+        : <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
           <thead><tr><th scope="col">Product</th><th scope="col">On hand</th><th scope="col">Threshold</th></tr></thead>
           <tbody>{data.lowStock.map(row => <tr key={row.sku}>
             <th scope="row">{row.name}<small>{row.sku}</small></th>

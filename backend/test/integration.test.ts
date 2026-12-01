@@ -483,6 +483,22 @@ test("assistant mock answers scoped questions and protects conversations", async
   assert.equal(financial.status, 200);
   assert.deepEqual(financial.body.data.sources, ["sales_purchases"]);
   assert.equal((await ownerRequest(path)).body.data.messages.length, 4);
+  await prisma.aiMessage.createMany({ data: Array.from({ length: 45 }, (_, index) => ({
+    conversationId: created.body.data.id, role: "assistant", content: `Older fixture ${index}`,
+    createdAt: new Date(Date.UTC(2026, 10, 1, 0, index)),
+  })) });
+  const latest = await ownerRequest(path);
+  assert.equal(latest.body.data.messages.length, 40);
+  assert.ok(latest.body.data.nextCursor);
+  const earlier = await ownerRequest(`${path}?before=${latest.body.data.nextCursor}`);
+  assert.equal(earlier.body.data.messages.length, 9);
+  assert.equal(earlier.body.data.nextCursor, null);
+  assert.equal(earlier.body.data.messages[0].content, "Older fixture 0");
+  const foreignConversation = await prisma.aiConversation.create({ data: {
+    businessId: other.id, userId: outsider.user.id, title: "Foreign fixture",
+  } });
+  const foreignMessage = await prisma.aiMessage.create({ data: { conversationId: foreignConversation.id, role: "user", content: "Foreign" } });
+  assert.equal((await ownerRequest(`${path}?before=${foreignMessage.id}`)).status, 404);
   assert.equal((await other.request(path)).status, 404);
   await prisma.businessMember.create({ data: { businessId: business.id, userId: outsider.user.id, role: "EMPLOYEE" } });
   assert.equal((await outsiderRequest("/assistant/conversations")).status, 403);
@@ -649,6 +665,10 @@ test("financial overview separates date-filtered payments and carried balances b
   const legacyTotals = (data: Record<string, unknown>) =>
     Object.fromEntries(Object.keys(expected).map(key => [key, data[key]]));
   const period = (await request(report)).body.data;
+  const dashboard = (await request("/reports/dashboard?from=2026-11-30&to=2026-11-30")).body.data;
+  assert.equal(dashboard.netRevenue, period.netRevenue);
+  assert.equal(dashboard.grossProfit, period.grossProfit);
+  assert.equal(dashboard.inventoryValue, period.inventoryValue);
   assert.deepEqual(legacyTotals(period), expected);
   assert.equal(period.netRevenue, "0.00");
   assert.equal(period.cogs, "0.00");
@@ -659,9 +679,11 @@ test("financial overview separates date-filtered payments and carried balances b
   assert.equal(all.supplierPayments, "0.70");
   assert.equal((await request("/reports/summary?from=2026-12-01&to=2026-11-30")).status, 400);
   assert.equal((await staffRequest(report)).status, 404);
+  assert.equal((await staffRequest("/reports/dashboard")).status, 404);
   assert.equal((await other.request(report)).body.data.purchases, "0.00");
   const member = await prisma.businessMember.create({ data: { businessId: business.id, userId: staff.user.id, role: "EMPLOYEE" } });
   assert.equal((await staffRequest(report)).status, 403);
+  assert.equal((await staffRequest("/reports/dashboard")).status, 403);
   for (const role of ["ACCOUNTANT", "ADMIN"] as const) {
     await prisma.businessMember.update({ where: { id: member.id }, data: { role } });
     assert.deepEqual(legacyTotals((await staffRequest(report)).body.data), expected);
@@ -731,6 +753,9 @@ test("financial costing uses weighted average and preserves cost snapshots throu
   assert.equal(report.inventoryValue, "2401.84");
   assert.equal(report.incompleteSaleCount, 0);
   assert.equal(report.uncostedVariantCount, 0);
+  const dashboard = (await request("/reports/dashboard?from=2026-11-30&to=2026-11-30")).body.data;
+  for (const field of ["netRevenue", "grossProfit", "inventoryValue", "incompleteSaleCount", "uncostedVariantCount"])
+    assert.equal(dashboard[field], report[field]);
   assert.deepEqual(report.topProducts, [{ name: "Product WEIGHTED-COST", quantity: "4", revenue: "800.00" }]);
   assert.deepEqual(report.trends, {
     daily: [{ period: transactionDate, sales: "800.00", purchases: "2200.00" }],

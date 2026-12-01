@@ -330,3 +330,28 @@ button, input, select, textarea { font: inherit; }
 @media (max-width: 760px) { .assistant-layout { grid-template-columns: 1fr; min-height: 0; } .assistant-history { max-height: 260px; overflow-y: auto; } .assistant-chat { min-height: 560px; } }
 @media (max-width: 560px) { .catalogue-heading { align-items: stretch; } .catalogue-heading > .business-actions { width: 100%; } .catalogue-heading > .business-actions > * { flex: 1; } .catalogue-filters { padding: 12px; } .catalogue-table th, .catalogue-table td { padding: 11px 12px; } .assistant-chat-header { padding: 16px; } .assistant-messages { padding: 18px 14px; } .assistant-input { padding: 12px; } .assistant-composer { flex-wrap: wrap; } .assistant-composer textarea { flex-basis: 100%; } .assistant-composer button { width: 100%; } }
 @media print { .trade-form-layout { display: block; } .print-invoice { color: #111; background: #fff; } .print-invoice .catalogue-table thead { background: #f1f5f4 !important; color: #111; print-color-adjust: exact; } .print-invoice .catalogue-meta { border-color: #ccc; } .print-invoice .trade-totals > div:last-child { color: #111; } .financial-report .catalogue-filters, .financial-report .assistant-source-note { display: none !important; } .financial-report .catalogue-table thead { background: #f1f5f4 !important; color: #111; print-color-adjust: exact; } }
+
+/* Keyboard and narrow viewport refinements */
+.catalogue-scroll, .ui-table-scroll { scrollbar-color: var(--text-muted) var(--canvas); scrollbar-width: thin; }
+.catalogue-scroll:focus-visible, .ui-table-scroll:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.ui-dialog { max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid var(--line); }
+.ui-dialog-heading h2 { font-size: 1.18rem; font-weight: 730; }
+.profile-popover { max-width: calc(100vw - 24px); }
+.assistant-load-older { display: block; margin: 0 auto 18px; }
+.financial-chart { overflow: hidden; }
+@media (max-width: 640px) {
+  .business-header { gap: 8px; }
+  .catalogue-scroll { max-width: 100%; }
+  .financial-chart { height: 250px; }
+  .ui-dialog { padding: 20px 16px; }
+  .ui-dialog-actions > * { flex: 1 1 130px; }
+  .assistant-history { max-height: 220px; }
+}
+@media print {
+  .catalogue-scroll, .ui-table-scroll { overflow: visible; border: 0; }
+  .catalogue-scroll:focus-visible, .ui-table-scroll:focus-visible { outline: 0; }
+  .print-invoice, .financial-report { box-shadow: none; }
+  .print-invoice thead, .financial-report thead { display: table-header-group; }
+  .print-invoice tr, .financial-report tr { break-inside: avoid; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }

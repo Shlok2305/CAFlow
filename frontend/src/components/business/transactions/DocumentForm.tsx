@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import { Plus, Trash2 } from "lucide-react";
 import type { BusinessSummary } from "../BusinessProvider";
@@ -62,15 +62,19 @@ function PartyPicker({ business, kind, value, label, change }: {
   </div>;
 }
 
-function LineFields({ business, kind, line, index, update, remove, gstMode, splitTax }: {
+type LineFieldsProps = {
   business: BusinessSummary; kind: DocumentKind; line: Line; index: number;
   update: (values: Partial<Line>) => void; remove?: () => void;
   gstMode: boolean; splitTax: boolean;
-}) {
+  initialVariants: { response?: Response<InventoryRow[]>; pending: boolean; error?: string; reload: () => void };
+};
+function LineFieldsBody({ business, kind, line, index, update, remove, gstMode, splitTax, initialVariants }: LineFieldsProps) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const selectId = useId();
-  const variants = useResource<InventoryRow[]>(`${base(business.id)}/inventory?${query({ q: search, page })}`);
+  const searchPath = search || page !== 1 ? `${base(business.id)}/inventory?${query({ q: search, page })}` : null;
+  const searchVariants = useResource<InventoryRow[]>(searchPath);
+  const variants = searchPath ? searchVariants : initialVariants;
   const options = variants.response?.data ?? [];
   const estimate = previewLine(line.quantity, line.unitPrice, line.discount, gstMode ? line.gstRate : line.taxRate, splitTax);
   const label = (item: InventoryRow) => `${item.sku} — ${item.product.name} (${combination(item)})`;
@@ -121,6 +125,12 @@ function LineFields({ business, kind, line, index, update, remove, gstMode, spli
     </div>
   </fieldset>;
 }
+const LineFields = memo(LineFieldsBody, (before, after) =>
+  before.business.id === after.business.id && before.business.role === after.business.role &&
+  before.kind === after.kind && before.line === after.line &&
+  before.index === after.index && before.gstMode === after.gstMode && before.splitTax === after.splitTax &&
+  !!before.remove === !!after.remove && before.initialVariants.response === after.initialVariants.response &&
+  before.initialVariants.pending === after.initialVariants.pending && before.initialVariants.error === after.initialVariants.error);
 
 export function DocumentForm({ business, kind, existing, onSaved }: {
   business: BusinessSummary; kind: DocumentKind; existing?: TradeDocument; onSaved?: () => void;
@@ -133,11 +143,13 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
     hsnCode: item.hsnCode ?? "", gstRate: item.gstRate ?? "",
   }));
   const active = useRef(false);
+  const submitting = useRef(false);
   const [lines, setLines] = useState<Line[]>(() => originalLines ?? [newLine(0)]);
   const [nextKey, setNextKey] = useState(lines.length);
   const [party, setParty] = useState({ id: existing?.supplierId ?? existing?.customerId ?? "", label: existing?.partyName ?? "" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const initialVariants = useResource<InventoryRow[]>(`${base(business.id)}/inventory?${query({ page: 1 })}`);
   const profile = useResource<GstProfile>(base(business.id)).response?.data;
   const [gstMode, setGstMode] = useState(!!existing?.gstSnapshot);
   const [placeOfSupplyStateCode, setPlace] = useState(existing?.gstSnapshot?.placeOfSupplyStateCode ?? "");
@@ -157,15 +169,16 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
   }, []);
   const route = `/${kind}`;
   const url = `${base(business.id)}${route}`;
-  const totals = lines.map(line => previewLine(line.quantity, line.unitPrice, line.discount,
+  const totals = useMemo(() => lines.map(line => previewLine(line.quantity, line.unitPrice, line.discount,
     gstMode ? line.gstRate : line.taxRate, gstMode && splitTax))
     .reduce((sum, line) => ({
       gross: sum.gross + line.gross, discount: sum.discount + line.discount, tax: sum.tax + line.tax,
       total: sum.total + line.total,
-    }), { gross: BigInt(0), discount: BigInt(0), tax: BigInt(0), total: BigInt(0) });
+    }), { gross: BigInt(0), discount: BigInt(0), tax: BigInt(0), total: BigInt(0) }), [lines, gstMode, splitTax]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting.current) return;
     const form = new FormData(event.currentTarget);
     const field = (name: string) => String(form.get(name) ?? "").trim();
     const items = lines.map(line => requestLine(line, gstMode));
@@ -191,6 +204,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
       ...(gstChanged || !existing && gstMode ? { gst } : {}),
       ...(itemsChanged ? { items } : {}),
     };
+    submitting.current = true;
     setPending(true);
     setError("");
     try {
@@ -204,6 +218,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
     } catch (failure) {
       setError(requestError(failure));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -215,7 +230,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
       {existing && onSaved ? <button type="button" className="secondary" onClick={onSaved}>Cancel</button>
         : <Link className="secondary" href={route}>Cancel</Link>}
     </SectionHeading>
-    <form className="catalogue-form" onSubmit={save} aria-busy={pending}>
+    <form className="catalogue-form" onSubmit={save} aria-busy={pending} aria-describedby={error ? "document-form-error" : undefined}>
       <fieldset disabled={pending} className="trade-form-layout">
         <div className="trade-entry">
         <fieldset className="business-card">
@@ -249,6 +264,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
           </div>
         </fieldset>
         {lines.map((line, index) => <LineFields key={line.key} business={business} kind={kind} line={line} index={index}
+          initialVariants={initialVariants}
           gstMode={gstMode} splitTax={gstMode && splitTax}
           update={values => setLines(previous => previous.map(item => item.key === line.key ? { ...item, ...values } : item))}
           remove={lines.length > 1 ? () => setLines(previous => previous.filter(item => item.key !== line.key)) : undefined} />)}
@@ -265,7 +281,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
             <div><dt>Grand total</dt><dd>{previewMoney(totals.total)}</dd></div>
           </dl>
         </section>
-        {error && <p className="notice error" role="alert">{error}</p>}
+        {error && <p id="document-form-error" className="notice error" role="alert">{error}</p>}
         <div><button className="primary" disabled={pending}>{pending ? "Saving…" : "Save draft"}</button></div>
       </fieldset>
     </form>

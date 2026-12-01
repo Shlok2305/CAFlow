@@ -11,6 +11,8 @@ Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses,
 
 CAF-016B-1 establishes the shared light/dark design tokens, reusable UI primitives, a responsive application shell, refreshed public/auth pages and a clearer real-data overview. CAF-016B-2 applies this foundation to catalogue, inventory, contacts, transactions, payments, expenses, financial reports, GST, compliance, assistant and settings. It adds a desktop transaction entry summary, consistent status and resource states, an assistant conversation layout with source chips, settings section navigation and print refinements. The comprehensive application audit remains planned for CAF-016B-4.
 
+CAF-016B-3 reduces search request bursts and repeated transaction variant lookups, gives dashboard financial cards a two-aggregate read, defers chart code, pages recent assistant history, and adds immediate session rechecks after protected API 401s. Keyboard focus, responsive tables and dialogs, reduced motion, error associations and duplicate financial submission guards were checked locally. No schema or index change was needed; existing tenant/date and conversation indexes cover the targeted reads. Review all-time trend volume and broader performance under production-scale data during CAF-016B-4.
+
 CAF-015C adds the repeatable `backend` demo seed and confirms Gemini 3.5 Flash-Lite function calling on synthetic `caflow_test` data. Financial, inventory, compliance, multi-turn, source and period, quota rejection, and tenant-boundary checks passed. Keep the synthetic-data attestation scoped to the verified test process. The development demo uses mock AI and unregistered businesses.
 
 ## Dependency advisories

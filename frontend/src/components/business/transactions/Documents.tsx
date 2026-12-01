@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import api from "@/lib/api";
 import { ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
@@ -51,7 +51,7 @@ function DocumentList({ business, kind }: { business: BusinessSummary; kind: Doc
       </div>
       <ResourceNotice {...resource} />
       {resource.response?.data.length === 0 && <p className="catalogue-empty">No documents match these filters.</p>}
-      {!!resource.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!resource.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Number</th><th>Date</th><th>{info.party}</th><th>Status</th><th>Total</th></tr></thead>
         <tbody>{resource.response.data.map(item => <tr key={item.id}>
           <th scope="row"><Link href={`/${kind}/${item.id}`} className="text-link">{item.number}</Link></th>
@@ -87,6 +87,7 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
+  const transitioning = useRef(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const info = documentTitle[kind];
@@ -96,6 +97,8 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
   const canCancel = !isCancelled && (business.role === "OWNER" || business.role === "ADMIN");
 
   async function transition(action: "post" | "cancel") {
+    if (transitioning.current) return;
+    transitioning.current = true;
     setPending(true);
     setError("");
     setMessage("");
@@ -107,6 +110,7 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
     } catch (failure) {
       setError(requestError(failure));
     } finally {
+      transitioning.current = false;
       setPending(false);
     }
   }

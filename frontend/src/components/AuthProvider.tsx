@@ -28,8 +28,9 @@ export function AuthProvider({children}:{children:ReactNode}) {
     refresh();
     const timer=window.setInterval(refresh,60000);
     window.addEventListener("pageshow",refresh);
+    window.addEventListener("caflow-session-check",refresh);
     document.addEventListener("visibilitychange",refresh);
-    return ()=>{invalidate(); window.clearInterval(timer); window.removeEventListener("pageshow",refresh); document.removeEventListener("visibilitychange",refresh);};
+    return ()=>{invalidate(); window.clearInterval(timer); window.removeEventListener("pageshow",refresh); window.removeEventListener("caflow-session-check",refresh); document.removeEventListener("visibilitychange",refresh);};
   },[invalidate,verify]);
   async function login(input:Credentials) {
     try {await api.post("/auth/login",input);}

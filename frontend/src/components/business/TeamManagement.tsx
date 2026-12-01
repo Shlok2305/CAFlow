@@ -49,7 +49,7 @@ export default function TeamManagement({ id, role }: { id: string; role: Busines
     {error && <p className="notice error" role="alert">{error}</p>}{message && <p className="notice success" role="status">{message}</p>}
     {loading ? <p role="status">Loading team…</p> : <>
       <h3>Members</h3>
-      {members.length ? <div className="catalogue-scroll"><table className="catalogue-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>
+      {members.length ? <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>
         {members.map(member => <tr key={member.id}><td>{member.user.name}</td><td>{member.user.email}</td><td><Badge tone={member.role === "OWNER" ? "success" : "neutral"}>{roleLabels[member.role]}</Badge></td><td>
           {manageable(member.role) && member.user.id !== (state.status === "authenticated" ? state.user.id : "") ? <>
             <select aria-label={`Role for ${member.user.name}`} value={member.role} disabled={busy} onChange={event => {
@@ -65,7 +65,7 @@ export default function TeamManagement({ id, role }: { id: string; role: Busines
         <label>Role<select name="role" defaultValue="EMPLOYEE"><option value="EMPLOYEE">Employee</option><option value="ACCOUNTANT">Accountant</option>{role === "OWNER" && <option value="ADMIN">Admin</option>}</select></label>
         <button className="primary" disabled={busy}>Send invitation</button></form>
       <h3>Pending invitations</h3>
-      {invitations.length ? <div className="catalogue-scroll"><table className="catalogue-table"><thead><tr><th>Email</th><th>Role</th><th>Expires</th><th>Actions</th></tr></thead><tbody>
+      {invitations.length ? <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table"><thead><tr><th>Email</th><th>Role</th><th>Expires</th><th>Actions</th></tr></thead><tbody>
         {invitations.map(item => <tr key={item.id}><td>{item.email}</td><td><Badge tone="warning">{roleLabels[item.role]}</Badge></td><td>{new Date(item.expiresAt).toLocaleDateString("en-IN")}{new Date(item.expiresAt) <= new Date() ? " (expired)" : ""}</td><td>
           {manageable(item.role) ? <><button type="button" className="secondary" disabled={busy} onClick={() => void run(() => api.post(`${base}/invitations/${item.id}/resend`), "Invitation resent.")}>Resend</button>
             <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmation({ title: `Revoke the invitation for ${item.email}?`, action: () => api.delete(`${base}/invitations/${item.id}`), success: "Invitation revoked." })}>Revoke</button></> : "—"}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import { Badge, ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
@@ -37,6 +37,7 @@ export function Expenses({ business }: { business: BusinessSummary }) {
   const [editing, setEditing] = useState<Expense | "new">();
   const [cancelling, setCancelling] = useState<Expense>();
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState("");
   const url = `${base(business.id)}/expenses`;
   const resource = useResource<Expense[], { expenseTotal: string }>(`${url}?${query({ q: search, from, to, page })}`);
@@ -45,6 +46,8 @@ export function Expenses({ business }: { business: BusinessSummary }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     const fields = new FormData(event.currentTarget);
     const field = (name: string) => String(fields.get(name) ?? "").trim();
     const payload = {
@@ -68,12 +71,14 @@ export function Expenses({ business }: { business: BusinessSummary }) {
     } catch (failure) {
       setError(requestError(failure));
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
 
   async function cancelExpense() {
-    if (!cancelling) return;
+    if (!cancelling || inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setError("");
     try {
@@ -83,6 +88,7 @@ export function Expenses({ business }: { business: BusinessSummary }) {
     } catch (failure) {
       setError(requestError(failure));
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
@@ -93,7 +99,7 @@ export function Expenses({ business }: { business: BusinessSummary }) {
         setEditing("new"); setCancelling(undefined); setError("");
       }}>Add expense</button>}
     </SectionHeading>
-    {editing && <form className="business-card catalogue-panel" key={current?.id ?? "new"} onSubmit={save} aria-busy={pending}>
+    {editing && <form className="business-card catalogue-panel" key={current?.id ?? "new"} onSubmit={save} aria-busy={pending} aria-describedby={error ? "expense-form-error" : undefined}>
       <div className="catalogue-subheading"><h2>{current ? "Edit expense" : "New expense"}</h2></div>
       <fieldset disabled={pending} className="business-fields">
         <label>Title<input name="title" required maxLength={150} defaultValue={current?.title} /></label>
@@ -115,7 +121,7 @@ export function Expenses({ business }: { business: BusinessSummary }) {
     </form>}
     <ConfirmDialog open={!!cancelling} title="Cancel expense" description={`Cancel ${cancelling?.title ?? "this expense"}? It will remain in history and be excluded from totals.`}
       confirmLabel="Cancel expense" busy={pending} close={() => { setCancelling(undefined); setError(""); }} confirm={() => void cancelExpense()} />
-    {error && <p role="alert" className="notice error">{error}</p>}
+    {error && <p id="expense-form-error" role="alert" className="notice error">{error}</p>}
     <section className="business-card catalogue-panel">
       <div className="catalogue-filters">
         <label>Search expenses<input value={search} maxLength={100} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
@@ -125,7 +131,7 @@ export function Expenses({ business }: { business: BusinessSummary }) {
       <ResourceNotice {...resource} />
       {resource.response && <p className="business-lede">Filtered expense total <strong>{documentMoney(resource.response.expenseTotal)}</strong></p>}
       {resource.response?.data.length === 0 && <p className="catalogue-empty">No expenses match these filters.</p>}
-      {!!resource.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
+      {!!resource.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
         <thead><tr><th>Expense</th><th>Date</th><th>Category</th><th>Method</th><th>Amount</th><th>Status</th>{canManage && <th>Actions</th>}</tr></thead>
         <tbody>{resource.response.data.map(item => <tr key={item.id}>
           <th scope="row">{item.title}{item.notes && <small>{item.notes}</small>}</th>
