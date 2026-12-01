@@ -1,5 +1,7 @@
 # Open work
 
+CAF-016B-4 audit: see [AUDIT-REPORT.md](AUDIT-REPORT.md). Prioritize verified production infrastructure and database credential rotation, account verification transition, bounded financial/GST reporting, and historical top-product labels. The guarded browser E2E suite could not start because port 5000 was occupied; rerun it on free ports. Distributed Redis behavior, larger synthetic benchmarks, backup restoration, provider privacy and professional GST review remain unverified. Do not declare production readiness.
+
 - Obtain human confirmation of rotation for the previously exposed database password.
 - Password recovery and email verification are implemented in CAF-016A-2. Before public rollout, notify existing users to verify their addresses and provide assisted recovery for accounts that cannot receive mail. Older registration accepted up to 100 characters; bcrypt discarded bytes after byte 72, and the stored hash cannot identify affected accounts. This includes passwords with fewer than 72 characters when UTF-8 exceeds the byte limit. Do not silently truncate login input or reset accounts in bulk.
 - Review the registration 409 response alongside email verification. It currently reveals that an address is registered. Dummy bcrypt comparison reduces the login timing difference but does not guarantee identical end-to-end latency.
