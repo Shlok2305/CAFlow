@@ -6,7 +6,7 @@ The frontend uses the App Router and a shared credentialed Axios client. Express
 
 User and Business have a many-to-many relationship through BusinessMember. Each user/business pair is unique and carries an OWNER, ADMIN, EMPLOYEE or ACCOUNTANT role. Future business endpoints must verify membership and role for each selected business before reading or writing tenant data.
 
-Future financial records require decimal-safe monetary types and auditable transactions. The planned AI assistant will use authorized read-only backend tools with the same tenant boundary.
+Future financial records require decimal-safe monetary types and auditable transactions. The AI assistant uses authorized read-only backend tools with the same tenant boundary.
 
 ## Authentication sessions
 
@@ -116,3 +116,9 @@ The supported calculation scenario is ordinary domestic forward-charge goods for
 Transaction tax snapshots preserve the applied inputs and component amounts. Each component is rounded half-up to paise on each discounted line. The document sums the rounded components. Historical manual tax remains recorded with incomplete GST classification. Register and return preparation summaries distinguish recorded purchase tax from potentially creditable tax. Review invoice evidence, statutory eligibility and GSTR-2B before claiming ITC. Indicative output tax excludes any assumed credit offset. [GSTR-1 preparation](https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm) · [GSTR-3B preparation](https://tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm) · [GSTR-2B guidance](https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm)
 
 `GET /api/v1/businesses/:businessId/compliance/report` serves the registers and preparation summaries for date ranges or calendar months and quarters. Owners, admins and accountants can read the report and manage review tasks at `/api/v1/businesses/:businessId/compliance/tasks`. Owners and admins manage the GST profile and manual reminders. Overdue status derives from the due date in India and completion state. Check applicability and current notifications before recording a statutory deadline. [GST Portal](https://www.gst.gov.in/) · [CBIC GST](https://cbic-gst.gov.in/) · [GST Portal guides](https://tutorial.gst.gov.in/)
+
+## Business assistant
+
+`/api/v1/businesses/:businessId/assistant/conversations` stores user- and business-scoped conversations. Owners, admins and accountants can query authorized read-only tools. Each tool checks membership again and supplies a period, source and limitations. The model never selects a business ID or runs SQL. Assistant answers depend on existing record completeness.
+
+The backend defaults to the deterministic mock provider. The official `@google/genai` SDK uses `gemini-3.5-flash-lite` with manually executed function calls and at most three tool rounds. A database-backed shared counter reserves one call for each provider request, including follow-up rounds, with default limits of 10 per minute and 400 per rolling 24 hours. Quota errors return HTTP 429. Real Gemini calls require a verified synthetic `caflow_test` database on loopback, development mode, an API key and `AI_SYNTHETIC_DATA_VERIFIED=true`. Free-tier prompts may be used to improve Google products, so confidential data requires provider-terms review before use. [Gemini model and function support](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Function calling](https://aistudio.google.com/docs/function-calling) · [Pricing and data use](https://ai.google.dev/gemini-api/docs/pricing)

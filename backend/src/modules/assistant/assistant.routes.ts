@@ -1,0 +1,64 @@
+import { Router } from "express";
+import { z } from "zod";
+import prisma from "../../lib/prisma.js";
+import { AppError } from "../../middleware/errorHandler.js";
+import { readAccess, writeAccess } from "../commerce/commerce.http.js";
+import { aiConfig } from "./assistant.config.js";
+import { respond } from "./assistant.provider.js";
+
+const id = z.uuid();
+const question = z.strictObject({ content: z.string().trim().min(1).max(4000) });
+const active = new Set<string>();
+export function createAssistantRouter() {
+  const router = Router();
+  const path = "/:businessId/assistant";
+  router.get(path + "/conversations", ...readAccess("viewAssistant"), async (req, res) => {
+    const rows = await prisma.aiConversation.findMany({ where: { businessId: req.businessAccess!.id, userId: req.businessAccess!.userId },
+      select: { id: true, title: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 100 });
+    res.json({ success: true, data: rows });
+  });
+  router.post(path + "/conversations", ...writeAccess("viewAssistant"), async (req, res) => {
+    if (!aiConfig.AI_ENABLED) throw new AppError("Assistant is disabled.", 503);
+    z.strictObject({}).parse(req.body);
+    const row = await prisma.aiConversation.create({ data: { businessId: req.businessAccess!.id, userId: req.businessAccess!.userId, title: "New conversation" },
+      select: { id: true, title: true, updatedAt: true } });
+    res.status(201).json({ success: true, data: row });
+  });
+  router.get(path + "/conversations/:conversationId", ...readAccess("viewAssistant"), async (req, res) => {
+    const row = await prisma.aiConversation.findFirst({ where: { id: id.parse(req.params.conversationId), businessId: req.businessAccess!.id,
+      userId: req.businessAccess!.userId }, include: { messages: { orderBy: { createdAt: "asc" }, take: 100 } } });
+    if (!row) throw new AppError("Conversation not found", 404);
+    res.json({ success: true, data: row });
+  });
+  router.delete(path + "/conversations/:conversationId", ...writeAccess("viewAssistant"), async (req, res) => {
+    const result = await prisma.aiConversation.deleteMany({ where: { id: id.parse(req.params.conversationId),
+      businessId: req.businessAccess!.id, userId: req.businessAccess!.userId } });
+    if (!result.count) throw new AppError("Conversation not found", 404);
+    res.status(204).end();
+  });
+  router.post(path + "/conversations/:conversationId/messages", ...writeAccess("viewAssistant"), async (req, res) => {
+    if (!aiConfig.AI_ENABLED) throw new AppError("Assistant is disabled.", 503);
+    const { content } = question.parse(req.body);
+    const conversationId = id.parse(req.params.conversationId);
+    const businessId = req.businessAccess!.id;
+    const userId = req.businessAccess!.userId;
+    if (active.has(conversationId)) throw new AppError("Conversation is busy.", 409);
+    active.add(conversationId);
+    try {
+      const conversation = await prisma.aiConversation.findFirst({ where: { id: conversationId, businessId, userId } });
+      if (!conversation) throw new AppError("Conversation not found", 404);
+      const prior = await prisma.aiMessage.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: aiConfig.AI_MAX_HISTORY_MESSAGES });
+      const result = await respond([...prior.reverse(), { role: "user", content }], businessId, userId);
+      const messages = await prisma.$transaction(async tx => {
+        const stillThere = await tx.aiConversation.findFirst({ where: { id: conversationId, businessId, userId } });
+        if (!stillThere) throw new AppError("Conversation not found", 404);
+        const userMessage = await tx.aiMessage.create({ data: { conversationId, role: "user", content } });
+        const reply = await tx.aiMessage.create({ data: { conversationId, role: "assistant", content: result.text } });
+        await tx.aiConversation.update({ where: { id: conversationId }, data: { title: conversation.title === "New conversation" ? content.slice(0, 80) : undefined } });
+        return { userMessage, reply };
+      });
+      res.json({ success: true, data: { ...messages, sources: result.sources } });
+    } finally { active.delete(conversationId); }
+  });
+  return router;
+}

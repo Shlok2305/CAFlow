@@ -259,6 +259,33 @@ async function transactionContact(request: BusinessRequest, kind: "customers" | 
 
 const transactionDate = "2026-11-30";
 
+test("assistant mock answers scoped questions and protects conversations", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "assistant-owner");
+  const outsider = await signedIn(send, "assistant-outsider");
+  const business = await catalogueBusiness(send, owner.token, "Assistant fixture", "RETAIL");
+  const other = await catalogueBusiness(send, outsider.token, "Other assistant fixture", "RETAIL");
+  const ownerRequest = business.request;
+  const outsiderRequest = catalogueRequest(send, outsider.token, business.id);
+  const created = await ownerRequest("/assistant/conversations", "POST", {});
+  assert.equal(created.status, 201);
+  const path = `/assistant/conversations/${created.body.data.id}`;
+  assert.equal((await outsiderRequest(path)).status, 404);
+  const answered = await ownerRequest(path + "/messages", "POST", { content: "Show low stock" });
+  assert.equal(answered.status, 200);
+  assert.deepEqual(answered.body.data.sources, ["inventory_low_stock"]);
+  assert.match(answered.body.data.reply.content, /CAFlow recorded transactions/);
+  const financial = await ownerRequest(path + "/messages", "POST", { content: "Summarize sales and purchases" });
+  assert.equal(financial.status, 200);
+  assert.deepEqual(financial.body.data.sources, ["sales_purchases"]);
+  assert.equal((await ownerRequest(path)).body.data.messages.length, 4);
+  assert.equal((await other.request(path)).status, 404);
+  await prisma.businessMember.create({ data: { businessId: business.id, userId: outsider.user.id, role: "EMPLOYEE" } });
+  assert.equal((await outsiderRequest("/assistant/conversations")).status, 403);
+  assert.equal((await ownerRequest(path, "DELETE")).status, 204);
+  assert.equal((await ownerRequest(path)).status, 404);
+});
+
 test("GST computes domestic components, preserves posted snapshots and isolates compliance access", async t => {
   const send = await start(t);
   const owner = await signedIn(send, "gst-owner");

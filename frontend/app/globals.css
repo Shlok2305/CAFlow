@@ -205,3 +205,18 @@ form input { display: block; width: 100%; border: 1px solid #b4bdca; border-radi
   .ledger-cover { width: 28%; }
   .topbar, footer { padding-block: 18px; }
 }
+/* Business assistant */
+.assistant-layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.assistant-history, .assistant-chat { min-width: 0; }
+.assistant-history-row { display: flex; align-items: center; gap: .4rem; border-bottom: 1px solid #e5e7eb; }
+.assistant-history-row > button:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.assistant-messages { min-height: 18rem; max-height: 60vh; overflow-y: auto; padding: 1rem 0; }
+.assistant-message { margin: .75rem 0; padding: .85rem 1rem; border-radius: .75rem; background: #f3f5f4; overflow-wrap: anywhere; }
+.assistant-message.user { background: #e8f0ed; }
+.assistant-answer p { margin: .4rem 0; white-space: pre-wrap; }
+.assistant-answer code { font-family: ui-monospace, monospace; font-size: .88em; }
+.assistant-suggestions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.assistant-input { display: grid; gap: .65rem; }
+.assistant-input textarea { width: 100%; }
+.assistant-input button { justify-self: end; }
+@media (max-width: 760px) { .assistant-layout { grid-template-columns: 1fr; } .assistant-messages { max-height: 50vh; } }

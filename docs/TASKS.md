@@ -6,7 +6,7 @@
 - Review proxy trust and shared rate-limit storage before multi-instance deployment. Current counters reset on restart, and distributed or account-targeted attempts can span multiple client IPs.
 - Review an idle timeout before public deployment. Current sessions expire one hour after issuance, regardless of activity. Schedule explicit session maintenance, assess deployment advisories, and provide verified recovery before rollout.
 
-Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses, payments, financial reporting and GST assistance are implemented. Review legacy inventory costing before relying on profit or valuation figures. Cash reports show recorded movement separately from account balances. Review legacy or out-of-scope GST records and reconcile potential ITC with supporting evidence before filing. Compliance reminders are manual. AI, product images, invitations, ownership transfer and member management remain future work.
+Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses, payments, financial reporting and GST assistance are implemented. Review legacy inventory costing before relying on profit or valuation figures. Cash reports show recorded movement separately from account balances. Review legacy or out-of-scope GST records and reconcile potential ITC with supporting evidence before filing. Compliance reminders are manual. The read-only AI assistant defaults to mock mode, with Gemini restricted to verified synthetic local test data. Product images, invitations, ownership transfer and member management remain future work.
 
 ## Dependency advisories
 
