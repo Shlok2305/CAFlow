@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import { GstSettings } from "@/components/business/compliance/GstSettings";
 import type { GstProfile } from "@/components/business/compliance/gst";
 import AccountSecurity from "@/components/AccountSecurity";
+import TeamManagement from "@/components/business/TeamManagement";
 
 type Details = BusinessProfile & BusinessSummary & GstProfile;
 
@@ -51,6 +52,7 @@ export default function Settings() {
     <h1>Business settings</h1>
     <p className="business-lede">Manage the profile and contact details for {active?.name}.</p>
     {active && <BusinessSettings key={active.id} id={active.id} />}
+    {active && (active.role === "OWNER" || active.role === "ADMIN") && <TeamManagement key={active.id} id={active.id} role={active.role} />}
     <AccountSecurity />
   </>;
 }

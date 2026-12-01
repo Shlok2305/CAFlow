@@ -27,7 +27,7 @@ export default function AuthForm({registering=false,registered=false}:{registeri
     setError("");
     try{
       if(registering){await auth.register({name,email,password});router.replace(`/verification-required?email=${encodeURIComponent(email)}`);}
-      else{await auth.login({email,password});router.replace("/dashboard");}
+      else{await auth.login({email,password});router.replace(sessionStorage.getItem("caflow-pending-invitation") ? "/accept-invitation" : "/dashboard");}
     }catch(failure){
       const status=isAxiosError(failure)?failure.response?.status:undefined;
       if(status===429)setError("Too many attempts. Please try again later.");

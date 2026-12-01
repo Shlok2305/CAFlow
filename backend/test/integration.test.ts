@@ -305,6 +305,80 @@ test("API and database health respond through the actual application", async t =
 type Send = Awaited<ReturnType<typeof start>>;
 const trusted = "http://localhost:3000";
 
+test("team invitations are single-use and tenant role boundaries apply immediately", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "team-owner");
+  const employee = await signedIn(send, "team-employee");
+  const admin = await signedIn(send, "team-admin");
+  const outsider = await signedIn(send, "team-outsider");
+  const business = await catalogueBusiness(send, owner.token, "Team secured", "RETAIL");
+  const other = await catalogueBusiness(send, outsider.token, "Other team", "RETAIL");
+  const request = business.request;
+  const tokenFromMail = () => /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  const invited = await request("/team/invitations", "POST", { email: employee.account.email, role: "EMPLOYEE" });
+  assert.equal(invited.status, 201);
+  const firstToken = tokenFromMail(); assert.ok(firstToken);
+  const stored = await prisma.businessInvitation.findUniqueOrThrow({ where: { id: invited.body.data.id } });
+  assert.notEqual(stored.tokenHash, firstToken);
+  assert.equal((await request(`/team/invitations/${stored.id}/resend`, "POST", {})).status, 200);
+  const token = tokenFromMail(); assert.ok(token && token !== firstToken);
+  const accept = (authToken: string, value: string) => send("/invitations/accept", { token: value },
+    { headers: { cookie: `token=${authToken}`, origin: trusted, "content-type": "application/json" } });
+  assert.equal((await accept(employee.token, firstToken)).status, 400);
+  assert.equal((await accept(outsider.token, token)).status, 400);
+  assert.equal((await accept(employee.token, token)).status, 200);
+  assert.equal((await accept(employee.token, token)).status, 400);
+  assert.equal((await request("/team/invitations", "POST", { email: employee.account.email, role: "EMPLOYEE" })).status, 409);
+  const member = await prisma.businessMember.findUniqueOrThrow({ where: { userId_businessId: { userId: employee.user.id, businessId: business.id } } });
+  const cross = catalogueRequest(send, outsider.token, business.id);
+  assert.equal((await cross(`/team/members/${member.id}`, "DELETE")).status, 404);
+  const adminInvite = await request("/team/invitations", "POST", { email: admin.account.email, role: "ADMIN" });
+  assert.equal(adminInvite.status, 201);
+  assert.equal((await accept(admin.token, tokenFromMail()!)).status, 200);
+  const adminRequest = catalogueRequest(send, admin.token, business.id);
+  assert.equal((await adminRequest("/team/invitations", "POST", { email: outsider.account.email, role: "ADMIN" })).status, 403);
+  const ownerMember = await prisma.businessMember.findUniqueOrThrow({ where: { userId_businessId: { userId: owner.user.id, businessId: business.id } } });
+  assert.equal((await adminRequest(`/team/members/${ownerMember.id}`, "DELETE")).status, 403);
+  assert.equal((await adminRequest(`/team/members/${member.id}`, "PATCH", { role: "ACCOUNTANT" })).status, 200);
+  const employeeRequest = catalogueRequest(send, employee.token, business.id);
+  assert.equal((await employeeRequest("/customers", "POST", { name: "Must be denied" })).status, 403);
+  assert.equal((await request(`/team/members/${member.id}`, "DELETE")).status, 200);
+  assert.equal((await employeeRequest("")).status, 404);
+  const pending = await request("/team/invitations", "POST", { email: outsider.account.email, role: "EMPLOYEE" });
+  assert.equal(pending.status, 201);
+  const pendingToken = tokenFromMail(); assert.ok(pendingToken);
+  assert.equal((await request(`/team/invitations/${pending.body.data.id}`, "DELETE")).status, 200);
+  assert.equal((await accept(outsider.token, pendingToken)).status, 400);
+  const reissued = await request("/team/invitations", "POST", { email: outsider.account.email, role: "EMPLOYEE" });
+  assert.equal(reissued.status, 201);
+  const expiringToken = tokenFromMail(); assert.ok(expiringToken);
+  await prisma.businessInvitation.update({ where: { id: reissued.body.data.id }, data: { expiresAt: new Date(0) } });
+  assert.equal((await accept(outsider.token, expiringToken)).status, 400);
+  assert.equal((await catalogueRequest(send, outsider.token, other.id)("/team/members")).status, 200);
+});
+
+test("a newly registered user verifies email before accepting an invitation", async t => {
+  const send = await start(t);
+  const owner = await signedIn(send, "team-new-owner");
+  const business = await catalogueBusiness(send, owner.token, "New user team", "RETAIL");
+  const newcomer = fixture("team-new-user");
+  const invited = await business.request("/team/invitations", "POST", { email: newcomer.email, role: "ACCOUNTANT" });
+  assert.equal(invited.status, 201);
+  const extract = () => /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  const invitationToken = extract(); assert.ok(invitationToken);
+  const fresh = await start(t, false);
+  assert.equal((await fresh("/auth/register", newcomer)).status, 201);
+  assert.equal((await fresh("/auth/login", newcomer)).status, 403);
+  const verificationToken = extract(); assert.ok(verificationToken);
+  assert.equal((await fresh("/auth/verify-email", { token: verificationToken })).status, 200);
+  const login = await fresh("/auth/login", newcomer); assert.equal(login.status, 200);
+  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+  const accept = () => fresh("/invitations/accept", { token: invitationToken }, { headers: { cookie, origin: trusted, "content-type": "application/json" } });
+  const results = await Promise.all([accept(), accept()]);
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 400]);
+  assert.equal((await prisma.businessMember.count({ where: { businessId: business.id, user: { email: newcomer.email } } })), 1);
+});
+
 async function signedIn(send: Send, label: string) {
   const account = fixture(label);
   const registration = await send("/auth/register", account);

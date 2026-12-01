@@ -22,4 +22,7 @@
 | CAF-013C | Financial analytics, trends and report exports | Implemented and verified locally |
 | CAF-014 | GST profile, domestic goods taxation, return preparation and manual compliance tasks | Implemented and verified locally |
 | CAF-015 | Gemini and mock business assistant with read-only tools | Verified on synthetic test data; local demo complete |
+| CAF-016A-1 | Dependency security and root development startup | Complete |
+| CAF-016A-2 | Email verification and password recovery | Complete |
+| CAF-016A-3 | Team invitations and membership management | Complete |
 | CAF-016 | Production readiness and deployment | Planned |

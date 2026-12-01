@@ -29,6 +29,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   memberships    BusinessMember[]
+  sentInvitations BusinessInvitation[] @relation("InvitationSender")
   sessions       Session[]
   accountTokens  AccountActionToken[]
   stockMovements StockMovement[]
@@ -68,6 +69,7 @@ model Business {
   updatedAt    DateTime     @updatedAt
 
   members       BusinessMember[]
+  invitations   BusinessInvitation[]
   customers     Customer[]
   suppliers     Supplier[]
   purchases     Purchase[]
@@ -183,6 +185,24 @@ model BusinessMember {
 
   @@unique([userId, businessId])
   @@index([businessId])
+}
+
+model BusinessInvitation {
+  id String @id @default(uuid())
+  businessId String
+  email String
+  role BusinessRole
+  tokenHash String @unique
+  expiresAt DateTime
+  acceptedAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  invitedById String
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invitedBy User @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Cascade)
+  @@unique([businessId, email])
+  @@index([businessId, expiresAt])
 }
 
 model Session {

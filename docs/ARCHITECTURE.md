@@ -39,6 +39,8 @@ All business routes require an active session. Writes also require the trusted b
 
 Membership middleware checks the authenticated user against the requested business. The database query repeats the membership and role constraints. Nonmembers receive 404 and members without the required permission receive 403. The profile accepts RETAIL or CLOTHING, optional contact details and a GST registration profile.
 
+Team invitations are business scoped and unique per normalized email. Seven-day random invitation tokens are stored only as SHA-256 hashes; resend replaces the token, and acceptance locks the invitation row and atomically creates the membership. Acceptance requires a signed-in, email-verified user whose email matches the invitation. The inviter must still have authority at acceptance. OWNER can manage ADMIN, EMPLOYEE and ACCOUNTANT; ADMIN can manage EMPLOYEE and ACCOUNTANT. Neither role can alter an OWNER or itself, and ownership transfer is unsupported. Membership checks query the database on every protected request, so removals and role changes apply on the next request.
+
 The dashboard, onboarding and settings share a workspace layout. On entry the business provider fetches the user's authorized memberships. A saved business ID is applied only if it appears in that response. Empty membership lists lead to onboarding. Business settings request the selected profile from the API.
 
 ## Catalogue and inventory

@@ -6,6 +6,7 @@ import prisma from "./lib/prisma.js";
 import * as authController from "./modules/auth/auth.controller.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createBusinessRouter } from "./modules/business/business.routes.js";
+import { createTeamRouter, createInvitationRouter } from "./modules/business/team.routes.js";
 import { createCatalogueRouter } from "./modules/catalogue/catalogue.routes.js";
 import { createContactsRouter } from "./modules/commerce/contacts.routes.js";
 import { createDocumentsRouter } from "./modules/commerce/documents.routes.js";
@@ -57,6 +58,8 @@ export function createApp() {
 
   // Authentication routes
   app.use("/api/v1/auth", createAuthRouter({ ...authController, authenticate }));
+  app.use("/api/v1/invitations", createInvitationRouter());
+  app.use("/api/v1/businesses", createTeamRouter());
   app.use("/api/v1/businesses", createCatalogueRouter());
   app.use("/api/v1/businesses", createContactsRouter(), createDocumentsRouter());
   app.use("/api/v1/businesses", createExpensesRouter());
