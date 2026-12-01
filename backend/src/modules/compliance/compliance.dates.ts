@@ -14,7 +14,9 @@ export const reportQuery = z.strictObject({
   to: calendarDate.optional(),
   taxPeriod: taxPeriod.optional(),
 }).refine(({ from, to, taxPeriod }) => taxPeriod ? !from && !to : !!from === !!to && (!from || !to || from <= to),
-  "Specify either a tax period or a valid start and end date");
+  "Specify either a tax period or a valid start and end date").refine(({ from, to }) =>
+  !from || !to || (Date.parse(to) - Date.parse(from)) / 86400000 <= 366,
+  "Select a period of at most 367 calendar days");
 
 export function reportPeriod({ from, to, taxPeriod }: z.infer<typeof reportQuery>) {
   if (from && to) return { from, to, taxPeriod: null };

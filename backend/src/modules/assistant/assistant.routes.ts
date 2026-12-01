@@ -14,9 +14,14 @@ export function createAssistantRouter() {
   const router = Router();
   const path = "/:businessId/assistant";
   router.get(path + "/conversations", ...readAccess("viewAssistant"), async (req, res) => {
-    const rows = await prisma.aiConversation.findMany({ where: { businessId: req.businessAccess!.id, userId: req.businessAccess!.userId },
-      select: { id: true, title: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 100 });
-    res.json({ success: true, data: rows });
+    const { before } = historyQuery.parse(req.query);
+    const where = { businessId: req.businessAccess!.id, userId: req.businessAccess!.userId };
+    if (before && !await prisma.aiConversation.findFirst({ where: { ...where, id: before }, select: { id: true } }))
+      throw new AppError("Conversation not found", 404);
+    const rows = await prisma.aiConversation.findMany({ where,
+      select: { id: true, title: true, updatedAt: true }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 51,
+      ...(before ? { cursor: { id: before }, skip: 1 } : {}) });
+    res.json({ success: true, data: rows.slice(0, 50), nextCursor: rows.length > 50 ? rows[49]!.id : null });
   });
   router.post(path + "/conversations", ...writeAccess("viewAssistant"), async (req, res) => {
     if (!aiConfig.AI_ENABLED) throw new AppError("Assistant is disabled.", 503);

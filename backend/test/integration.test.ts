@@ -499,6 +499,16 @@ test("assistant mock answers scoped questions and protects conversations", async
   } });
   const foreignMessage = await prisma.aiMessage.create({ data: { conversationId: foreignConversation.id, role: "user", content: "Foreign" } });
   assert.equal((await ownerRequest(`${path}?before=${foreignMessage.id}`)).status, 404);
+  await prisma.aiConversation.createMany({ data: Array.from({ length: 55 }, (_, index) => ({
+    businessId: business.id, userId: owner.user.id, title: `Paged fixture ${index}`,
+    updatedAt: new Date(Date.UTC(2026, 10, 2, 0, index)),
+  })) });
+  const firstConversations = await ownerRequest("/assistant/conversations");
+  assert.equal(firstConversations.body.data.length, 50);
+  const secondConversations = await ownerRequest(`/assistant/conversations?before=${firstConversations.body.nextCursor}`);
+  assert.equal(secondConversations.body.data.length, 6);
+  assert.equal(secondConversations.body.nextCursor, null);
+  assert.equal((await ownerRequest(`/assistant/conversations?before=${foreignConversation.id}`)).status, 404);
   assert.equal((await other.request(path)).status, 404);
   await prisma.businessMember.create({ data: { businessId: business.id, userId: outsider.user.id, role: "EMPLOYEE" } });
   assert.equal((await outsiderRequest("/assistant/conversations")).status, 403);
@@ -757,6 +767,10 @@ test("financial costing uses weighted average and preserves cost snapshots throu
   for (const field of ["netRevenue", "grossProfit", "inventoryValue", "incompleteSaleCount", "uncostedVariantCount"])
     assert.equal(dashboard[field], report[field]);
   assert.deepEqual(report.topProducts, [{ name: "Product WEIGHTED-COST", quantity: "4", revenue: "800.00" }]);
+  assert.equal((await request(`/products/${productId}`, "PATCH", { name: "Renamed cost fixture" })).status, 200);
+  const renamedReport = (await request("/reports/summary?from=2026-11-30&to=2026-11-30")).body.data;
+  assert.deepEqual(renamedReport.topProducts, report.topProducts);
+  assert.equal((await request("/reports/summary?from=2025-01-01&to=2026-11-30")).status, 400);
   assert.deepEqual(report.trends, {
     daily: [{ period: transactionDate, sales: "800.00", purchases: "2200.00" }],
     monthly: [{ period: "2026-11", sales: "800.00", purchases: "2200.00" }],

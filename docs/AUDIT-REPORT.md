@@ -114,3 +114,19 @@ The production frontend build succeeded. The largest emitted JavaScript chunks o
 7. Run the browser E2E suite on free local ports, then review mobile, dark mode, screen readers, printing and exports with representative synthetic records.
 
 **Disposition:** MVP functionality is substantially implemented and automated checks pass, but CAFlow is **not production ready** until the deployment and transition blockers are closed and verified.
+
+## CAF-016B-5 remediation status (2026-12-01)
+
+| Finding | Status and evidence |
+|---|---|
+| HIGH production dependencies and recovery | **Open.** Credential rotation, production PostgreSQL/Redis/SMTP/HTTPS, backups and monitoring need actual infrastructure and human confirmation. Docker CLI exists locally but its daemon is unavailable, so Redis distribution was not tested. |
+| MEDIUM financial trends | **Mitigated.** Periods over 367 calendar days are rejected explicitly; unfiltered requests return at most 367 daily periods or an error, never partial totals. The SQL caps daily rows at 368 to detect overflow. Longer-range reports need a redesigned aggregate and export path. |
+| MEDIUM GST register | **Mitigated.** Periods over 367 days and more than 2,000 sales or purchase documents are rejected explicitly. The query reads at most 2,001 per side to detect overflow. Within limits, totals and exports remain complete. A separate aggregate plus paginated/streamed register is still needed for high-volume businesses. |
+| MEDIUM historical top-product labels | **Resolved.** The performance query groups by immutable `SalesInvoiceItem.productName` snapshots; a rename regression test preserves old labels. |
+| MEDIUM account transition and enumeration | **Partially resolved.** [ACCOUNT-TRANSITION.md](ACCOUNT-TRANSITION.md) gives a safe resend, reset and assisted-recovery process without trusting unverified accounts. Actual user notification, SMTP verification, mailbox ownership review and registration-enumeration policy remain open. |
+| LOW assistant list cap | **Resolved.** Conversation lists page 50 records with an authorized cursor and a load-more control; older records remain reachable. |
+| LOW session cleanup and accessibility | **Open operational review.** Cleanup command exists but requires a scheduled host job. Fixed one-hour expiry and assistive-technology review require deployment/product decisions. |
+
+Targeted verification: backend integration 35/35 passed after the financial rename and range checks. The isolated browser harness used ports 5100/3100, local capture mail and `caflow_test`: full auth/workspace journey, catalogue/stock journey and purchase/sale/cancellation journey passed. The old browser harness had stale selectors and assumed unverified registration went straight to login; those assertions were updated. Its synthetic business fixtures remain in `caflow_test` because append-only audit foreign keys prohibit deleting their businesses. No unrelated development records were touched.
+
+Local query microbenchmarks used rolled-back synthetic fixtures in `caflow_test` (PostgreSQL execution plus client fetch, single runs; not production latency): 12,000 posted sales across 1,460 days yielded 1,460 trend rows in 38.7 ms with the old query and 368 rows in 16.2 ms with the bounded query, after which the API rejects overflow. A 6,000-sale GST-shaped fixture yielded 6,000 document rows in 22.9 ms before bounding and 2,001 rows in 10.6 ms after bounding, after which the API rejects overflow. These bounds reduce materialized rows but do **not** complete high-volume reporting; no financial totals are silently truncated.

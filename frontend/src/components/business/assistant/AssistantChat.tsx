@@ -22,6 +22,8 @@ function Markdown({ content }: { content: string }) {
 export function AssistantChat({ businessId }: { businessId: string }) {
   const base = `/businesses/${businessId}/assistant/conversations`;
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [listCursor, setListCursor] = useState<string | null>(null);
+  const [moreLoading, setMoreLoading] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -43,12 +45,22 @@ export function AssistantChat({ businessId }: { businessId: string }) {
   const listError = listLoading ? "" : listResult?.error ?? "";
   useEffect(() => {
     const controller = new AbortController();
-    void api.get<Response<Conversation[]>>(base, { signal: controller.signal })
-      .then(({ data }) => { if (!controller.signal.aborted) { setConversations(data.data); setListResult({ key: listKey }); } })
+    void api.get<Response<Conversation[]> & { nextCursor: string | null }>(base, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) { setConversations(data.data); setListCursor(data.nextCursor); setListResult({ key: listKey }); } })
       .catch(() => { if (!controller.signal.aborted) setListResult({ key: listKey, error: "Could not load conversations." }); });
     return () => controller.abort();
   }, [base, listKey]);
   useEffect(() => () => historyRequest.current?.abort(), []);
+  async function loadMore() {
+    if (!listCursor || moreLoading) return;
+    setMoreLoading(true);
+    try {
+      const { data } = await api.get<Response<Conversation[]> & { nextCursor: string | null }>(base, { params: { before: listCursor } });
+      setConversations(previous => [...previous, ...data.data.filter(item => !previous.some(existing => existing.id === item.id))]);
+      setListCursor(data.nextCursor);
+    } catch { setError("Could not load older conversations. Try again."); }
+    finally { setMoreLoading(false); }
+  }
 
   async function open(id: string) {
     historyRequest.current?.abort();
@@ -131,6 +143,7 @@ export function AssistantChat({ businessId }: { businessId: string }) {
           <MessageSquareText size={16} aria-hidden="true" /><span>{item.title}</span></button>
         <button type="button" className="assistant-delete" disabled={sending || creating} aria-label={`Delete ${item.title}`} title="Delete conversation" onClick={() => void remove(item.id)}><Trash2 size={16} aria-hidden="true" /></button>
       </div>)}
+      {listCursor && <button type="button" className="secondary" disabled={moreLoading || sending} onClick={() => void loadMore()}>{moreLoading ? "Loading…" : "Load older conversations"}</button>}
     </section>
     <section className="business-card assistant-chat" aria-label="Business assistant">
       <header className="assistant-chat-header"><div className="assistant-mark"><Sparkles size={21} aria-hidden="true" /></div>

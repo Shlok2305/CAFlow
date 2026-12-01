@@ -168,10 +168,12 @@ export function createComplianceRouter() {
         where: { id: target.businessId, ...target.business },
         select: { gstNumber: true, gstRegistrationStatus: true, gstScheme: true },
       }),
-      prisma.salesInvoice.findMany({ where, select: documentSelect, orderBy }),
-      prisma.purchase.findMany({ where, select: documentSelect, orderBy }),
+      prisma.salesInvoice.findMany({ where, select: documentSelect, orderBy, take: 2001 }),
+      prisma.purchase.findMany({ where, select: documentSelect, orderBy, take: 2001 }),
     ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     if (!business) throw new AppError("Business not found", 404);
+    if (sales.length > 2000 || purchases.length > 2000)
+      throw new AppError("GST register exceeds 2000 documents. Select a shorter period; totals were not truncated.", 400);
     const outward = register(sales, business.gstNumber, "outward");
     const inward = register(purchases, business.gstNumber, "inward");
     const regular = business.gstRegistrationStatus === "REGISTERED" && business.gstScheme === "REGULAR" && !!business.gstNumber;

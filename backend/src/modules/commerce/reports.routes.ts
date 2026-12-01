@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import prisma from "../../lib/prisma.js";
+import { AppError } from "../../middleware/errorHandler.js";
 import { readAccess, scope } from "./commerce.http.js";
 import { PaymentDecimal as Decimal, paymentAmounts } from "./paymentAmounts.js";
 
@@ -11,7 +12,8 @@ const range = z.strictObject({
 }).refine(
   ({ from, to }) => !from || !to || from <= to,
   { path: ["to"], message: "End date must be on or after start date" },
-);
+).refine(({ from, to }) => !from || !to || (Date.parse(to) - Date.parse(from)) / 86400000 <= 366,
+  { path: ["to"], message: "Select a report period of at most 367 calendar days" });
 const asDate = (value?: string) => value ? new Date(value + "T00:00:00.000Z") : undefined;
 const money = (amount: Prisma.Decimal | null) => amount?.toFixed(2) ?? "0.00";
 const decimal = (amount: Prisma.Decimal | null) => new Decimal(amount?.toString() ?? "0");
@@ -115,18 +117,17 @@ export function createReportsRouter() {
             UNION ALL
             SELECT d.date, 0::numeric AS sales, d.total AS purchases
               FROM "Purchase" d WHERE d."businessId" = ${business.id} AND d.status = 'POSTED' ${dateFilter(from, to)}
-          ) activity GROUP BY date ORDER BY date
+          ) activity GROUP BY date ORDER BY date LIMIT 368
         `,
         tx.$queryRaw<ProductRow[]>`
-          SELECT p.name, sum(i.quantity) AS quantity, sum(i.subtotal - i.discount) AS revenue
+          SELECT i."productName" AS name, sum(i.quantity) AS quantity, sum(i.subtotal - i.discount) AS revenue
           FROM "SalesInvoice" d
           JOIN "SalesInvoiceItem" i ON i."invoiceId" = d.id AND i."businessId" = d."businessId"
-          JOIN "ProductVariant" v ON v.id = i."variantId" AND v."businessId" = i."businessId"
-          JOIN "Product" p ON p.id = v."productId" AND p."businessId" = v."businessId"
           WHERE d."businessId" = ${business.id} AND d.status = 'POSTED' ${dateFilter(from, to)}
-          GROUP BY p.id, p.name ORDER BY revenue DESC, p.id LIMIT 10
+          GROUP BY i."productName" ORDER BY revenue DESC, i."productName" LIMIT 10
         `,
       ]) : [[], []] as const;
+      if (trends.length > 367) throw new AppError("Report has more than 367 daily periods. Select a shorter date range.", 400);
       const netRevenue = decimal(sales._sum.total).minus(sales._sum.tax ?? 0);
       const incompleteSaleCount = sales._count._all - sales._count.costOfGoodsSold;
       const uncostedVariantCount = valuation._count._all - valuation._count.inventoryValue;

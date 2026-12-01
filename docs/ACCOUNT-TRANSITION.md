@@ -1,0 +1,7 @@
+# Existing-account verification transition
+
+Existing accounts remain unverified until the owner of the email completes the normal verification link. Before rollout, configure and test production SMTP and the trusted HTTPS frontend origin. Notify existing users that login may direct them to the verification-required page, where **Resend verification** issues a single-use 24-hour link without revealing whether an address exists. The link is sent only to the stored address and must be consumed before business access. Do not update `emailVerifiedAt` directly or bulk-trust legacy records.
+
+Users who know their current password but cannot receive the link need an operator-assisted email ownership review outside the application; no automatic bypass is available. Users whose old passwords may have crossed bcrypt's 72-byte UTF-8 boundary should use the 15-minute password-reset link sent to their stored email. This sets a new validated password and revokes sessions. If the stored mailbox is inaccessible, support must verify identity through an approved manual process before any account change. Record the support decision and never ask for the old password.
+
+Before opening public registration, verify SMTP delivery, resend and reset links, one-time consumption, session revocation and the recovery escalation path with synthetic legacy accounts. Current registration still returns 409 for an existing email; review the enumeration tradeoff before public rollout.

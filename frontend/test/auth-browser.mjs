@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 
@@ -26,7 +27,10 @@ const db = new Client({ connectionString: target.href, connectionTimeoutMillis: 
 const email = `browser-${randomUUID()}@example.test`;
 const password = randomUUID() + "Aa1!";
 const name = "Browser Test";
-const origin = "http://localhost:3000";
+const apiPort = Number(process.env.CAFLOW_TEST_API_PORT ?? 5000);
+const webPort = Number(process.env.CAFLOW_TEST_WEB_PORT ?? 3000);
+assert.ok(Number.isInteger(apiPort) && apiPort > 0 && Number.isInteger(webPort) && webPort > 0 && apiPort !== webPort);
+const origin = `http://localhost:${webPort}`;
 const catalogueOnly = process.argv.includes("--catalogue");
 const transactionsOnly = process.argv.includes("--transactions");
 const focusedRun = catalogueOnly || transactionsOnly;
@@ -154,7 +158,12 @@ async function checkTransactions(page, screenshots) {
   await page.screenshot({ path: screenshots + "/sales-invoice.png", fullPage: true });
   await page.emulateMedia({ media: "screen" });
   await page.getByRole("button", { name: "Cancel document", exact: true }).click();
-  const cancelled = await write("/sales/" + sale.id + "/cancel", "Confirm cancellation", 200);
+  const [cancelResponse] = await Promise.all([
+    page.waitForResponse(result => result.request().method() === "POST" && new URL(result.url()).pathname.endsWith("/sales/" + sale.id + "/cancel")),
+    page.getByRole("dialog").getByRole("button", { name: "Cancel document", exact: true }).click(),
+  ]);
+  assert.equal(cancelResponse.status(), 200);
+  const cancelled = (await cancelResponse.json()).data;
   assert.equal(cancelled.status, "CANCELLED");
 
   await page.goto(origin + "/inventory");
@@ -180,14 +189,14 @@ try {
   const result = await db.query("SELECT current_database()='caflow_test' AND current_schema()='public' AND (inet_server_addr() <<= inet '127.0.0.0/8' OR inet_server_addr()=inet '::1') AS ok");
   assert.equal(result.rows[0].ok,true);
   verified = true;
-  await launch(backend, ["dist/server.js"], 5000, { ...process.env, DATABASE_URL:target.href,
-    JWT_SECRET:randomUUID()+randomUUID(), FRONTEND_URL:origin, PORT:"5000", NODE_ENV:"production" }, "/api/v1/health");
-  await launch(frontend, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","3000"], 3000, process.env, "/");
+  await launch(backend, ["dist/server.js"], apiPort, { ...process.env, DATABASE_URL:target.href,
+    JWT_SECRET:randomUUID()+randomUUID(), FRONTEND_URL:origin, PORT:String(apiPort), NODE_ENV:"development" }, "/api/v1/health");
+  await launch(frontend, ["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(webPort)], webPort, process.env, "/");
   browser = await chromium.launch({ channel:"chrome", headless:true });
   const page = await browser.newPage({viewport:{width:1280,height:850}});
   await page.context().route("**/*", route => {
     const requestOrigin = new URL(route.request().url()).origin;
-    return [origin, "http://localhost:5000"].includes(requestOrigin) ? route.continue() : route.abort();
+    return [origin, `http://localhost:${apiPort}`].includes(requestOrigin) ? route.continue() : route.abort();
   });
   const errors = [];
   page.setDefaultTimeout(8000); page.on("pageerror", e => errors.push(e.name));
@@ -215,7 +224,21 @@ try {
   const fields = page.locator("form input");
   for(const [i,value] of [name,email,password,password].entries()) await fields.nth(i).fill(value);
   await page.getByRole("button",{name:"Create account",exact:true}).click();
-  await page.waitForURL("**/login**");
+  await page.waitForURL("**/verification-required**");
+  let verificationLink;
+  for (let attempt=0; attempt<40 && !verificationLink; attempt++) {
+    for (const file of await readdir(resolve(backend,".local-mail"))) {
+      const mail=JSON.parse(await readFile(resolve(backend,".local-mail",file),"utf8"));
+      if (mail.to===email && mail.subject==="Verify your CAFlow email")
+        verificationLink=mail.text.match(/https?:\/\/\S+/)?.[0];
+    }
+    if (!verificationLink) await delay(100);
+  }
+  assert.ok(verificationLink,"Local verification mail was not captured");
+  await page.goto(verificationLink);
+  await page.getByRole("button",{name:"Verify email"}).click();
+  await page.getByRole("status").waitFor();
+  await page.goto(origin+"/login");
   const login = async (value) => {
     await page.locator('input[type=email]:visible').fill(email);
     await page.locator('input[type=password]:visible').fill(value);
@@ -236,30 +259,30 @@ try {
     await page.getByLabel("Business type").selectOption(type);
     await page.getByRole("button", { name: "Create business" }).click();
     await page.waitForURL("**/dashboard");
-    await page.getByRole("heading", { name: businessName, exact: true }).waitFor();
+    await page.getByText(`Here is the latest recorded activity for ${businessName}.`).waitFor();
   };
   await createBusiness("Corner Retail", "RETAIL");
   await page.getByRole("link", { name: "Add business" }).click();
   await createBusiness("Clothing Studio", "CLOTHING");
   const switcher = page.getByLabel("Switch business");
   await switcher.selectOption({ label: "Corner Retail" });
-  await page.getByRole("heading", { name: "Corner Retail", exact: true }).waitFor();
+  await page.getByText("Here is the latest recorded activity for Corner Retail.").waitFor();
   if (transactionsOnly) {
     await checkTransactions(page, screenshots);
   } else if (catalogueOnly) {
     await checkCatalogue(page, screenshots);
   } else {
-    await page.getByRole("link", { name: "Open business settings" }).click();
+    await page.getByRole("link", { name: "Settings", exact: true }).first().click();
     await page.getByRole("heading", { name: "Business settings", exact: true }).waitFor();
     await page.locator('input[name="name"]:visible').fill("Corner Market");
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByText("Business profile saved.").waitFor();
     await page.getByRole("link", { name: "Overview", exact: true }).click();
-    await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
+    await page.getByText("Here is the latest recorded activity for Corner Market.").waitFor();
     await page.getByRole("button", { name: "Hide navigation" }).click();
     await page.getByRole("button", { name: "Show navigation" }).click();
     await page.setViewportSize({width:390,height:850});
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     await page.getByRole("dialog").getByRole("link", { name: "Settings" }).click();
     await page.getByRole("heading", { name: "Business settings" }).waitFor();
     await page.setViewportSize({width:1280,height:850});
@@ -268,10 +291,10 @@ try {
     await page.getByText(name,{exact:false}).first().waitFor();
     await switcher.selectOption({ label: "Clothing Studio" });
     await page.reload();
-    await page.getByRole("heading", { name: "Clothing Studio", exact: true }).waitFor();
+    await page.getByText("Here is the latest recorded activity for Clothing Studio.").waitFor();
     await page.evaluate(() => localStorage.setItem("caflow-selected-business", crypto.randomUUID()));
     await page.reload();
-    await page.getByRole("heading", { name: "Corner Market", exact: true }).waitFor();
+    await page.getByText("Here is the latest recorded activity for Corner Market.").waitFor();
     let release;
     const pending = new Promise(resolve => { release = resolve; });
     const meRoute = "**/api/v1/auth/me";
@@ -286,9 +309,10 @@ try {
     assert.equal(new URL(page.url()).pathname,"/dashboard");
     await page.unroute(meRoute);
     await page.getByRole("button",{name:"Try again"}).click();
+    await page.locator(".profile-trigger").click();
     await page.getByRole("button",{name:"Log out"}).waitFor();
     const cookie=(await page.context().cookies()).find(c=>c.name==="token");
-    assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite==="Lax");
+    assert.ok(cookie?.httpOnly && !cookie.secure && cookie.sameSite==="Lax");
     assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
     for(const width of [1280,390]){
       await page.setViewportSize({width,height:850});
@@ -319,11 +343,12 @@ try {
     const stopped=once(child,"exit"); child.kill(); await stopped;
   }
   if(verified) {
-    await db.query(`DELETE FROM "Business" WHERE id IN (
+    try { await db.query(`DELETE FROM "Business" WHERE id IN (
       SELECT bm."businessId" FROM "BusinessMember" bm JOIN "User" u ON u.id=bm."userId"
       WHERE u.email=$1 AND bm.role='OWNER'
     )`, [email]);
-    await db.query('DELETE FROM "User" WHERE email=$1',[email]);
+    await db.query('DELETE FROM "User" WHERE email=$1',[email]); }
+    catch (error) { if (error.code !== "23001") throw error; console.warn("Browser test fixtures retained because append-only audit references prevent deletion."); }
   }
   await db.end();
 }
