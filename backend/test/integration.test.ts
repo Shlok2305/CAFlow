@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createServer, type Server } from "node:net";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -17,6 +18,8 @@ const emails = new Set<string>();
 const testBusinesses = new Set<string>();
 let prisma: typeof import("../src/lib/prisma.js").default;
 let createApp: typeof import("../src/app.js").createApp;
+let mailServer: Server;
+const capturedMail: string[] = [];
 
 function fixture(label: string) {
   const email = `${runId}-${label}@example.test`;
@@ -42,6 +45,34 @@ before(async () => {
   process.env.JWT_SECRET = secret;
   process.env.NODE_ENV = "production";
   process.env.FRONTEND_URL = "http://localhost:3000";
+  mailServer = createServer(socket => {
+    socket.write("220 localhost ESMTP\r\n");
+    let buffer = "";
+    let inData = false;
+    let message = "";
+    socket.on("data", chunk => {
+      buffer += chunk.toString();
+      let end: number;
+      while ((end = buffer.indexOf("\r\n")) >= 0) {
+        const line = buffer.slice(0, end); buffer = buffer.slice(end + 2);
+        if (inData) {
+          if (line === ".") { capturedMail.push(message); message = ""; inData = false; socket.write("250 accepted\r\n"); }
+          else message += line + "\n";
+        } else if (/^EHLO/i.test(line)) socket.write("250-localhost\r\n250 AUTH PLAIN\r\n");
+        else if (/^AUTH /i.test(line)) socket.write("235 authenticated\r\n");
+        else if (/^DATA/i.test(line)) { inData = true; socket.write("354 continue\r\n"); }
+        else if (/^QUIT/i.test(line)) { socket.write("221 bye\r\n"); socket.end(); }
+        else socket.write("250 ok\r\n");
+      }
+    });
+  }).listen(0, "127.0.0.1");
+  await once(mailServer, "listening");
+  process.env.MAIL_MODE = "smtp";
+  process.env.MAIL_FROM = "CAFlow Test <test@caflow.example>";
+  process.env.SMTP_HOST = "127.0.0.1";
+  process.env.SMTP_PORT = String((mailServer.address() as AddressInfo).port);
+  process.env.SMTP_USER = "test";
+  process.env.SMTP_PASSWORD = "synthetic";
 
   const client = new Client({ connectionString: url.href, connectionTimeoutMillis: 5000 });
   try {
@@ -68,6 +99,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (mailServer) await new Promise<void>(resolve => mailServer.close(() => resolve()));
   if (!prisma) return;
   try {
     await prisma.business.deleteMany({ where: { id: { in: [...testBusinesses] } } });
@@ -79,7 +111,7 @@ after(async () => {
   }
 });
 
-async function start(t: TestContext) {
+async function start(t: TestContext, autoVerify = true) {
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve, reject) => {
@@ -95,9 +127,78 @@ async function start(t: TestContext) {
       signal: AbortSignal.timeout(10_000),
       ...options,
     });
-    return { status: response.status, body: response.status === 204 ? null : await response.json(), headers: response.headers };
+    const body = response.status === 204 ? null : await response.json();
+    if (autoVerify && path === "/auth/register" && response.status === 201 && input && "email" in input) {
+      await prisma.user.update({ where: { email: String(input.email).trim().toLowerCase() }, data: { emailVerifiedAt: new Date() } });
+    }
+    return { status: response.status, body, headers: response.headers };
   };
 }
+
+test("verification and reset links are single-use, expire, and revoke sessions", async t => {
+  const send = await start(t, false);
+  const account = fixture("recovery");
+  assert.equal((await send("/auth/register", account)).status, 201);
+  assert.equal((await send("/auth/login", account)).status, 403);
+  const unverified = await prisma.user.findUniqueOrThrow({ where: { email: account.email } });
+  const { issueSession } = await import("../src/modules/auth/session.js");
+  const legacySession = await issueSession(unverified.id);
+  assert.equal((await send("/businesses", undefined, { headers: { cookie: `token=${legacySession.token}` } })).status, 403);
+  const verification = /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  assert.ok(verification);
+  assert.equal((await send("/auth/verify-email", { token: verification })).status, 200);
+  assert.equal((await send("/auth/verify-email", { token: verification })).status, 400);
+  const login = await send("/auth/login", account);
+  assert.equal(login.status, 200);
+  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+  assert.equal((await send("/auth/me", undefined, { headers: { cookie } })).status, 200);
+  const unknown = await send("/auth/forgot-password", { email: fixture("missing-recovery").email });
+  const known = await send("/auth/forgot-password", { email: account.email });
+  assert.deepEqual(unknown.body, known.body);
+  const reset = /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  assert.ok(reset);
+  const newPassword = "Replacement123";
+  assert.equal((await send("/auth/reset-password", { token: reset, password: newPassword })).status, 200);
+  assert.equal((await send("/auth/reset-password", { token: reset, password: newPassword })).status, 400);
+  assert.equal((await send("/auth/me", undefined, { headers: { cookie } })).status, 401);
+  assert.equal((await send("/auth/login", account)).status, 401);
+  assert.equal((await send("/auth/login", { email: account.email, password: newPassword })).status, 200);
+  assert.equal((await send("/auth/forgot-password", { email: account.email })).status, 200);
+  const expired = /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  assert.ok(expired);
+  const digest = (await import("node:crypto")).createHash("sha256").update(expired).digest("hex");
+  await prisma.accountActionToken.update({ where: { tokenHash: digest }, data: { expiresAt: new Date(0) } });
+  assert.equal((await send("/auth/reset-password", { token: expired, password: newPassword })).status, 400);
+});
+
+test("resend supersedes verification and password change revokes concurrent sessions", async t => {
+  const send = await start(t, false);
+  const account = fixture("change-password");
+  assert.equal((await send("/auth/register", account)).status, 201);
+  const first = /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  assert.ok(first);
+  assert.equal((await send("/auth/resend-verification", { email: account.email })).status, 200);
+  const second = /#token=([A-Za-z0-9_-]{43})/.exec((capturedMail.at(-1) ?? "").replace(/=3D/gi, "=").replace(/=\n/g, ""))?.[1];
+  assert.ok(second && second !== first);
+  assert.equal((await send("/auth/verify-email", { token: first })).status, 400);
+  assert.equal((await send("/auth/verify-email", { token: second })).status, 200);
+  const login = await send("/auth/login", account);
+  assert.equal(login.status, 200);
+  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+  assert.equal((await send("/auth/change-password", { currentPassword: "Wrong1234", password: "ChangedPass123" }, { headers: { cookie, origin: "http://localhost:3000", "content-type": "application/json" } })).status, 400);
+  assert.equal((await send("/auth/me", undefined, { headers: { cookie } })).status, 200);
+  const [changed, concurrent] = await Promise.all([
+    send("/auth/change-password", { currentPassword: password, password: "ChangedPass123" }, { headers: { cookie, origin: "http://localhost:3000", "content-type": "application/json" } }),
+    send("/auth/login", account),
+  ]);
+  assert.equal(changed.status, 200);
+  if (concurrent.status === 200) {
+    const racedCookie = (concurrent.headers.get("set-cookie") ?? "").split(";")[0];
+    assert.equal((await send("/auth/me", undefined, { headers: { cookie: racedCookie } })).status, 401);
+  } else assert.equal(concurrent.status, 401);
+  assert.equal((await send("/auth/me", undefined, { headers: { cookie } })).status, 401);
+  assert.equal((await send("/auth/login", { email: account.email, password: "ChangedPass123" })).status, 200);
+});
 
 test("registration persists a normalized account and bcrypt hash, returns safe fields and rejects duplicates", async t => {
   const send = await start(t);

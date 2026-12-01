@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
-import { registerSchema, loginSchema } from "./auth.validation.js";
+import { registerSchema, loginSchema, emailActionSchema, tokenSchema, resetSchema, changePasswordSchema } from "./auth.validation.js";
 import * as authService from "./auth.service.js";
+import * as accountService from "./account.service.js";
 import { COOKIE_NAME, cookieOptions, verifiedClaims } from "./session.js";
 import prisma from "../../lib/prisma.js";
 
@@ -69,3 +70,27 @@ export async function logout(req: Request, res: Response): Promise<void> {
   res.clearCookie(COOKIE_NAME, cookieOptions());
   res.json({ success: true, message: "Logged out" });
 }
+
+const action = (work: (req: Request) => Promise<void>) => async (req: Request, res: Response, next: NextFunction) => {
+  try { await work(req); res.json({ success: true, message: "Request processed" }); } catch (error) { next(error); }
+};
+export const resendVerification = action(async req => {
+  const { email } = emailActionSchema.parse(req.body);
+  await accountService.resendVerification(email);
+});
+export const forgotPassword = action(async req => {
+  const { email } = emailActionSchema.parse(req.body);
+  await accountService.forgotPassword(email);
+});
+export const verifyEmail = action(async req => {
+  const { token } = tokenSchema.parse(req.body);
+  await accountService.verifyEmail(token);
+});
+export const resetPassword = action(async req => {
+  const { token, password } = resetSchema.parse(req.body);
+  await accountService.resetPassword(token, password);
+});
+export const changePassword = action(async req => {
+  const { currentPassword, password } = changePasswordSchema.parse(req.body);
+  await accountService.changePassword(req.auth!.user.id, currentPassword, password);
+});

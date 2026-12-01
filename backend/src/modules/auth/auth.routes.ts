@@ -9,6 +9,11 @@ export function createAuthRouter(
     authenticate: RequestHandler;
     me: RequestHandler;
     logout: RequestHandler;
+    resendVerification: RequestHandler;
+    forgotPassword: RequestHandler;
+    verifyEmail: RequestHandler;
+    resetPassword: RequestHandler;
+    changePassword: RequestHandler;
   },
   limiters = createAuthRateLimiters()
 ) {
@@ -23,6 +28,11 @@ export function createAuthRouter(
   router.post("/logout", handlers.logout);
   router.post("/register", limiters.registration, handlers.register);
   router.post("/login", limiters.login, handlers.login);
+  router.post("/resend-verification", limiters.account, handlers.resendVerification);
+  router.post("/forgot-password", limiters.account, handlers.forgotPassword);
+  router.post("/verify-email", limiters.account, handlers.verifyEmail);
+  router.post("/reset-password", limiters.account, handlers.resetPassword);
+  router.post("/change-password", handlers.authenticate, limiters.account, handlers.changePassword);
 
   return router;
 }

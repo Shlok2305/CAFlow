@@ -26,13 +26,14 @@ export default function AuthForm({registering=false,registered=false}:{registeri
     setBusy(true);
     setError("");
     try{
-      if(registering){await auth.register({name,email,password});router.replace("/login?registered=1");}
+      if(registering){await auth.register({name,email,password});router.replace(`/verification-required?email=${encodeURIComponent(email)}`);}
       else{await auth.login({email,password});router.replace("/dashboard");}
     }catch(failure){
       const status=isAxiosError(failure)?failure.response?.status:undefined;
       if(status===429)setError("Too many attempts. Please try again later.");
       else if(status===409 && registering)setError("This email is already registered. Log in to continue.");
       else if(status===401)setError("Invalid email or password.");
+      else if(status===403 && !registering){router.replace(`/verification-required?email=${encodeURIComponent(email)}`);return;}
       else if(status===400)setError("Check your details and try again.");
       else setError("We couldn’t reach your workspace. Please try again.");
       setBusy(false);
@@ -41,7 +42,7 @@ export default function AuthForm({registering=false,registered=false}:{registeri
   return <main className="account-page"><Brand/><section className="account-card">
     <h1>{registering?"Create your account":"Welcome back"}</h1>
     <p className="intro">{registering?"Set up your CAFlow workspace.":"Log in to your CAFlow workspace."}</p>
-    {registered && <p className="notice success" role="status">Account created. Log in to continue.</p>}
+    {registered && <p className="notice success" role="status">Check your email to verify your account before logging in.</p>}
     <form onSubmit={submit} aria-busy={busy}>
       {registering && <label>Full name<input name="name" autoComplete="name" required minLength={2} maxLength={100}/></label>}
       <label>Email<input name="email" type="email" autoComplete="email" required maxLength={255}/></label>
@@ -54,5 +55,6 @@ export default function AuthForm({registering=false,registered=false}:{registeri
       <button className="primary" disabled={busy}>{busy?(registering?"Creating account…":"Logging in…"):(registering?"Create account":"Log in")}</button>
     </form>
     <p className="account-switch">{registering?"Already have an account? ":"New to CAFlow? "}<Link href={registering?"/login":"/register"}>{registering?"Log in":"Create an account"}</Link></p>
+    {!registering && <p className="account-switch"><Link href="/forgot-password">Forgot password?</Link></p>}
   </section></main>;
 }

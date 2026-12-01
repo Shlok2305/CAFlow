@@ -25,7 +25,14 @@ const registrationSuccess = { success: true, message: "User registered successfu
 const loginSuccess = { success: true, message: "Login successful", data: user };
 const registrationLimited = "Too many registration attempts. Please try again later.";
 const loginLimited = "Too many login attempts. Please try again later.";
+const accountLimited = "Too many account requests. Please try again later.";
 const authPath = "/api/v1/auth";
+
+test("recovery requests have their own bounded allowance", async t => {
+  const { address } = await createFixture(t);
+  for (let i = 0; i < 10; i++) assert.equal((await post(address, "forgot-password", { email: "person@example.test" })).status, 200);
+  assertLimited(await post(address, "forgot-password", { email: "person@example.test" }), accountLimited, { limit: 10, windowSeconds: 900 });
+});
 
 async function createFixture(t: TestContext, registrationWindowMs?: number) {
   const app = express();
@@ -52,6 +59,11 @@ async function createFixture(t: TestContext, registrationWindowMs?: number) {
     authenticate: (_req, _res, next) => next(),
     me: (_req, res) => res.sendStatus(501),
     logout: (_req, res) => res.sendStatus(501),
+    resendVerification: (_req, res) => res.sendStatus(501),
+    forgotPassword: (_req, res) => res.json({ success: true }),
+    verifyEmail: (_req, res) => res.sendStatus(501),
+    resetPassword: (_req, res) => res.sendStatus(501),
+    changePassword: (_req, res) => res.sendStatus(501),
     register: (req, res) => {
       calls.register++;
       registerSchema.parse(req.body);
@@ -84,7 +96,7 @@ async function createFixture(t: TestContext, registrationWindowMs?: number) {
   return { address, calls, listen };
 }
 
-async function post(address: string, route: "register" | "login", body: object, headers?: HeadersInit) {
+async function post(address: string, route: "register" | "login" | "forgot-password", body: object, headers?: HeadersInit) {
   const requestHeaders = new Headers(headers);
   requestHeaders.set("Content-Type", "application/json");
   requestHeaders.set("Origin", "http://localhost:3000");

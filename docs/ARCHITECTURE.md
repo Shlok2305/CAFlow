@@ -2,6 +2,8 @@
 
 Next.js frontend → Express REST API → Prisma ORM → PostgreSQL.
 
+Authentication requires verified email for login and every protected API request. Registration and recovery issue 32-byte random tokens, store only SHA-256 hashes, revoke superseded tokens and consume them under a user-row lock. Verification expires after 24 hours and password reset after 15 minutes. Password resets and authenticated changes revoke all sessions in the same transaction as the password update; login locks the same user row before validating credentials and issuing a session. Mail links derive from the configured trusted frontend origin and place tokens in URL fragments. Development captures mail only in an ignored local directory; production requires SMTP. Existing accounts remain unverified until they complete verification, while the guarded synthetic demo seed verifies its own account.
+
 The frontend uses the App Router and a shared credentialed Axios client. Express mounts routes under /api/v1. Auth requests pass through independent IP limiters, Zod validation and the authentication service. Registration stores a bcrypt hash. Login returns a one-hour HS256 JWT in an HttpOnly, SameSite=Lax cookie with Secure enabled in production.
 
 User and Business have a many-to-many relationship through BusinessMember. Each user/business pair is unique and carries an OWNER, ADMIN, EMPLOYEE or ACCOUNTANT role. Future business endpoints must verify membership and role for each selected business before reading or writing tenant data.

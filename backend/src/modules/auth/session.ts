@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CookieOptions, Request } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../../lib/prisma.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 
 export const COOKIE_NAME = "token";
 const issuer = "caflow-api";
@@ -21,7 +22,7 @@ export function cookieOptions(): CookieOptions {
   return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" };
 }
 
-export async function issueSession(userId: string) {
+export async function issueSession(userId: string, db: Prisma.TransactionClient = prisma) {
   const id = randomUUID();
   const iat = Math.floor(Date.now() / 1000);
   const exp = iat + lifetimeSeconds;
@@ -30,7 +31,7 @@ export async function issueSession(userId: string) {
     algorithm: "HS256", issuer, audience,
   });
   // The token leaves this function only after its database session exists.
-  await prisma.session.create({ data: { id, userId, expiresAt } });
+  await db.session.create({ data: { id, userId, expiresAt } });
   return { token, expiresAt };
 }
 

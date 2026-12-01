@@ -40,3 +40,9 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+export const emailActionSchema = z.object({ email: loginSchema.shape.email });
+export const tokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "Invalid link") });
+export const resetSchema = tokenSchema.extend({ password: registerSchema.shape.password });
+export const changePasswordSchema = z.object({ currentPassword: loginSchema.shape.password,
+  password: registerSchema.shape.password });

@@ -5,6 +5,7 @@ import prisma from "../../lib/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import type { RegisterInput, LoginInput } from "./auth.validation.js";
+import { sendVerification } from "./account.service.js";
 
 const SALT_ROUNDS = 10;
 const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString("hex"), SALT_ROUNDS);
@@ -57,6 +58,7 @@ export const registerUser = async (
       },
     });
 
+    await sendVerification(user.id, user.email);
     return user;
   } catch (error) {
     if (
@@ -73,23 +75,14 @@ export const loginUser = async (input: LoginInput): Promise<LoginResult> => {
   const { email, password } = input;
 
   // 1. Find user by email
-  const user = await prisma.user.findUnique({
-    where: { email },
+  const found = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (!found) { await bcrypt.compare(password, dummyPasswordHash); throw new AppError("Invalid email or password", 401); }
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${found.id} FOR UPDATE`;
+    const user = await tx.user.findUniqueOrThrow({ where: { id: found.id } });
+    if (!(await bcrypt.compare(password, user.password))) throw new AppError("Invalid email or password", 401);
+    if (!user.emailVerifiedAt) throw new AppError("Email verification required", 403);
+    const session = await issueSession(user.id, tx);
+    return { ...session, user: { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt } };
   });
-
-  const isPasswordValid = await bcrypt.compare(password, user?.password ?? dummyPasswordHash);
-  if (!user || !isPasswordValid) {
-    throw new AppError("Invalid email or password", 401);
-  }
-
-  const session = await issueSession(user.id);
-  return {
-    ...session,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      createdAt: user.createdAt,
-    },
-  };
 };

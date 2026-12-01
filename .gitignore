@@ -17,6 +17,7 @@ backend/src/generated/
 
 # Logs
 *.log
+backend/.local-mail/
 npm-debug.log*
 
 # OS files

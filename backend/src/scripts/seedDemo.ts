@@ -34,6 +34,7 @@ if (account && account.name !== "CAFlow Developer") throw new Error("Demo email 
 if (account && !process.env.DEMO_PASSWORD && !previous) throw new Error("Demo account exists but local credentials are missing. Set DEMO_PASSWORD privately.");
 if (!account && !process.env.DEMO_PASSWORD && !previous) writeFileSync(credentialFile, `DEMO_PASSWORD=${password}\n`, { flag: "wx", mode: 0o600 });
 if (!account) await registerUser({ name: "CAFlow Developer", email, password });
+if (!account?.emailVerifiedAt) await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
 const server = createApp().listen(0, "127.0.0.1");
 await once(server, "listening");
 const address = server.address();

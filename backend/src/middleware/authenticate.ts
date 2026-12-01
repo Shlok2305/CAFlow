@@ -19,12 +19,17 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       id: claims.sessionId, userId: claims.userId, revokedAt: null,
       expiresAt: { gt: new Date() },
     },
-    select: { user: { select: { id: true, name: true, email: true, createdAt: true } } },
+    select: { user: { select: { id: true, name: true, email: true, createdAt: true, emailVerifiedAt: true } } },
   });
   if (!session || !claims) {
     res.status(401).json({ success: false, message: "Authentication required" });
     return;
   }
-  req.auth = { user: session.user, sessionId: claims.sessionId };
+  if (!session.user.emailVerifiedAt) {
+    res.status(403).json({ success: false, message: "Email verification required" });
+    return;
+  }
+  const { emailVerifiedAt: _verified, ...user } = session.user;
+  req.auth = { user, sessionId: claims.sessionId };
   next();
 };

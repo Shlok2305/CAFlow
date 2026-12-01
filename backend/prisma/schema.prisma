@@ -24,16 +24,31 @@ model User {
   name      String
   email     String   @unique
   password  String
+  emailVerifiedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   memberships    BusinessMember[]
   sessions       Session[]
+  accountTokens  AccountActionToken[]
   stockMovements StockMovement[]
   expenses       Expense[]
   customerPayments CustomerPayment[]
   supplierPayments SupplierPayment[]
   aiConversations AiConversation[]
+}
+
+model AccountActionToken {
+  id String @id @default(uuid())
+  userId String
+  kind String
+  tokenHash String @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, kind, consumedAt])
+  @@index([expiresAt])
 }
 
 model Business {

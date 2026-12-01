@@ -11,6 +11,7 @@ export function createAuthRateLimiters(
   overrides: {
     registration?: LimiterOverrides;
     login?: LimiterOverrides;
+    account?: LimiterOverrides;
   } = {}
 ) {
   const commonOptions = {
@@ -40,6 +41,13 @@ export function createAuthRateLimiters(
         message: "Too many login attempts. Please try again later.",
       },
       ...overrides.login,
+    }),
+    account: rateLimit({
+      ...commonOptions,
+      windowMs: 15 * MINUTE_MS,
+      limit: 10,
+      message: { success: false, message: "Too many account requests. Please try again later." },
+      ...overrides.account,
     }),
   };
 }
