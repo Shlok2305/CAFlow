@@ -1646,3 +1646,20 @@ test("authentication maintenance removes expired temporary records and is idempo
   assert.equal(second.tokens, 0);
   assert.equal(second.invitations, 0);
 });
+
+test("scheduled cleanup rejects missing or incorrect scheduler credentials", async t => {
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = randomBytes(32).toString("base64url");
+  t.after(() => {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  });
+  const send = await start(t);
+  assert.equal((await send("/internal/auth-cleanup")).status, 401);
+  assert.equal((await send("/internal/auth-cleanup", undefined,
+    { headers: { Authorization: "Bearer incorrect" } })).status, 401);
+  const valid = await send("/internal/auth-cleanup", undefined,
+    { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } });
+  assert.equal(valid.status, 200);
+  assert.equal(valid.body.success, true);
+});

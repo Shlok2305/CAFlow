@@ -1,0 +1,46 @@
+name: Controlled staging migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type migrate-staging after checking target and backup'
+        required: true
+        type: string
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'migrate-staging'
+    runs-on: ubuntu-latest
+    environment: staging-migration
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DIRECT_DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+      STAGING_DATABASE_HOST: ${{ vars.STAGING_DATABASE_HOST }}
+      STAGING_DATABASE_NAME: ${{ vars.STAGING_DATABASE_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Verify explicit direct Neon target
+        run: |
+          node --input-type=module -e '
+            const { DIRECT_DATABASE_URL: value, STAGING_DATABASE_HOST: host, STAGING_DATABASE_NAME: name } = process.env;
+            if (!value || !host || !name) throw new Error("Migration target is not configured");
+            const url = new URL(value);
+            if (!["postgres:", "postgresql:"].includes(url.protocol) ||
+                url.hostname !== host || !host.endsWith(".neon.tech") ||
+                host.includes("-pooler") || url.pathname !== "/" + name ||
+                url.searchParams.get("sslmode") !== "require") {
+              throw new Error("Direct staging database target check failed");
+            }
+            console.log("Direct staging target identity verified");
+          '
+      - name: Apply reviewed migrations
+        run: npx --no-install prisma migrate deploy

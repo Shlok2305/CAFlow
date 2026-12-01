@@ -1,8 +1,9 @@
 import express from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
 import helmet from "helmet";
 import { requestId } from "./middleware/requestId.js";
 import { rateLimit } from "express-rate-limit";
-import { rateStore } from "./security/production.js";
+import { connectRateStore, rateStore, rateStoreReady } from "./security/production.js";
 import { createAuditRouter } from "./modules/audit/audit.routes.js";
 import cors from "cors";
 import { authenticate } from "./middleware/authenticate.js";
@@ -20,6 +21,7 @@ import { createPaymentsRouter } from "./modules/commerce/payments.routes.js";
 import { createReportsRouter } from "./modules/commerce/reports.routes.js";
 import { createComplianceRouter } from "./modules/compliance/compliance.routes.js";
 import { createAssistantRouter } from "./modules/assistant/assistant.routes.js";
+import { cleanupAuthentication } from "./modules/auth/maintenance.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
@@ -27,6 +29,16 @@ export function createApp() {
   if (process.env.TRUST_PROXY_HOPS) app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
   app.use(helmet());
   app.use(requestId);
+  app.use("/api/v1", async (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    if (process.env.NODE_ENV === "production" && !rateStoreReady()) {
+      try { await connectRateStore(); } catch {
+        res.status(503).json({ success: false, message: "Service temporarily unavailable" });
+        return;
+      }
+    }
+    next();
+  });
 
   // Middleware
   app.use(
@@ -64,6 +76,25 @@ export function createApp() {
         message: "Database connection failed!",
       });
     }
+  });
+
+  app.get("/api/v1/internal/auth-cleanup", async (req, res, next) => {
+    const secret = process.env.CRON_SECRET;
+    const supplied = req.get("Authorization");
+    if (!secret || !supplied?.startsWith("Bearer ")) {
+      res.status(401).json({ success: false, message: "Unauthorized" });
+      return;
+    }
+    const expectedHash = createHash("sha256").update(secret).digest();
+    const suppliedHash = createHash("sha256").update(supplied.slice(7)).digest();
+    if (!timingSafeEqual(expectedHash, suppliedHash)) {
+      res.status(401).json({ success: false, message: "Unauthorized" });
+      return;
+    }
+    try {
+      const result = await cleanupAuthentication();
+      res.json({ success: true, data: result });
+    } catch (error) { next(error); }
   });
 
   // Authentication routes

@@ -56,7 +56,7 @@ export const registerUser = async (
       },
     });
 
-    await sendVerification(user.id, user.email);
+    await sendVerification(user.id, user.email).catch(() => console.error("Registration mail delivery failed"));
     return user;
   } catch (error) {
     if (

@@ -11,7 +11,7 @@
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prebuild": "npm run prisma:generate",
-    "test:unit": "node --import tsx --test test/auth-rate-limit.test.ts test/errors.test.ts",
+    "test:unit": "node --import tsx --test test/auth-rate-limit.test.ts test/errors.test.ts test/deployment-mail.test.ts",
     "test:integration": "node --import tsx --test test/integration.test.ts",
     "sessions:cleanup": "tsx src/scripts/cleanupSessions.ts",
     "auth:cleanup": "tsx src/scripts/cleanupAuthentication.ts",

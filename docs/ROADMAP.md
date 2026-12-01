@@ -33,4 +33,5 @@
 | CAF-016B-5 | Audit remediation and MVP closure | Partial: application mitigations verified; deployment and high-volume reporting pending |
 | CAF-016B-6 | Reporting exports, account response, maintenance and accessibility | Implemented locally; production operations pending |
 | CAF-016C-1 | Vercel-based non-commercial synthetic staging architecture | Documented in DEPLOYMENT-PLAN.md; implementation and provisioning pending |
+| CAF-016C-2 | Vercel function, rewrite, mail, scheduler and CI configuration | Implemented and verified locally; provider setup and hosted checks pending |
 | CAF-016 | Production readiness and deployment | Planned |

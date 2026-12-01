@@ -7,9 +7,13 @@ import { frontendOrigin } from "../../middleware/trustedOrigin.js";
 export function mailConfiguration() {
   const mode = process.env.MAIL_MODE ?? (process.env.NODE_ENV === "production" ? "" : "capture");
   if (mode === "capture" && process.env.NODE_ENV !== "production") return { mode } as const;
+  if (mode === "brevo" && process.env.BREVO_API_KEY &&
+      process.env.MAIL_FROM && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(process.env.MAIL_FROM)) {
+    return { mode, key: process.env.BREVO_API_KEY, from: process.env.MAIL_FROM } as const;
+  }
   if (mode !== "smtp" || !process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD ||
       !process.env.MAIL_FROM || !Number.isInteger(Number(process.env.SMTP_PORT)) || Number(process.env.SMTP_PORT) < 1) {
-    throw new Error("Configure SMTP transport before starting production authentication.");
+    throw new Error("Configure SMTP or Brevo HTTPS transport before starting authentication.");
   }
   return { mode, host: process.env.SMTP_HOST, user: process.env.SMTP_USER, password: process.env.SMTP_PASSWORD,
     from: process.env.MAIL_FROM, port: Number(process.env.SMTP_PORT), secure: process.env.SMTP_SECURE === "true" } as const;
@@ -21,6 +25,21 @@ async function deliver(to: string, subject: string, text: string) {
     const dir = resolve(".local-mail");
     await mkdir(dir, { recursive: true });
     await writeFile(resolve(dir, `${Date.now()}-${randomUUID()}.json`), JSON.stringify({ to, subject, text }), { mode: 0o600, flag: "wx" });
+    return;
+  }
+  if (config.mode === "brevo") {
+    let response: Response;
+    try {
+      response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "api-key": config.key },
+        body: JSON.stringify({ sender: { email: config.from }, to: [{ email: to }], subject, textContent: text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new Error("Email delivery unavailable");
+    }
+    if (!response.ok) throw new Error("Email delivery unavailable");
     return;
   }
   const transport = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure,

@@ -11,17 +11,23 @@ validateProduction();
 await connectRateStore();
 
 const port = process.env.PORT || 5000;
-const server = createApp().listen(port, () => {
+const app = createApp();
+const server = process.env.VERCEL ? undefined : app.listen(port, () => {
   console.log("CAFlow backend listening", { port });
 });
 let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
+  if (!server) return;
   const drained = new Promise<void>(resolve => server.close(() => resolve()));
   await Promise.race([drained, new Promise<void>(resolve => setTimeout(resolve, 10_000))]);
   server.closeAllConnections();
   await Promise.allSettled([prisma.$disconnect(), closeRateStore()]);
 }
-process.once("SIGINT", () => void shutdown());
-process.once("SIGTERM", () => void shutdown());
+if (server) {
+  process.once("SIGINT", () => void shutdown());
+  process.once("SIGTERM", () => void shutdown());
+}
+
+export default app;

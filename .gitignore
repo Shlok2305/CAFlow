@@ -11,6 +11,7 @@ node_modules/
 dist/
 .next/
 out/
+.vercel/
 
 # Generated Prisma Client
 backend/src/generated/

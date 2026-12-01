@@ -312,7 +312,8 @@ try {
     await page.locator(".profile-trigger").click();
     await page.getByRole("button",{name:"Log out"}).waitFor();
     const cookie=(await page.context().cookies()).find(c=>c.name==="token");
-    assert.ok(cookie?.httpOnly && !cookie.secure && cookie.sameSite==="Lax");
+    assert.ok(cookie?.httpOnly && !cookie.secure && cookie.sameSite==="Lax" &&
+      cookie.domain==="localhost" && cookie.path==="/");
     assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
     await page.locator(".profile-trigger").click();
     for(const width of [1280,390]){
@@ -334,6 +335,7 @@ try {
     await page.locator(".profile-trigger").click();
     await page.getByRole("button",{name:"Log out"}).click();
     await page.waitForURL("**/login**");
+    assert.equal((await page.context().cookies(origin)).some(c=>c.name==="token"), false);
     await page.goto(origin+"/dashboard");
     await page.waitForURL("**/login**");
     await login(password);

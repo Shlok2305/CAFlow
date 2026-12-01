@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "functions": {
+    "src/server.ts": {
+      "maxDuration": 115
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/internal/auth-cleanup",
+      "schedule": "17 3 * * *"
+    }
+  ]
+}
