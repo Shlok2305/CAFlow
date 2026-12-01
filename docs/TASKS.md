@@ -12,10 +12,11 @@ CAF-015C adds the repeatable `backend` demo seed and confirms Gemini 3.5 Flash-L
 
 ## Dependency advisories
 
-The CAF-015 SDK install exposed a critical Windows command-injection advisory in Prisma's transitive `cross-spawn` 7.0.6. A package override now resolves it to 7.1.2. The remaining production-only audit reports the three Prisma/effect high entries tracked below.
+CAF-016A-1 resolves the recorded dependency advisories. Backend and frontend audits now report zero vulnerabilities. Keep the narrow transitive overrides until upstream packages consume patched releases directly.
 
-Full and production-only npm audits both report the following pinned dependencies. Public deployment requires a patch review and repeat audit.
+The fixes and original affected versions were:
 
-- Backend: Prisma CLI 7.10.1 → @prisma/config 7.10.1 → effect 3.20.0. The three high package entries share GHSA-7589-6fvf-x4pw (effect through 3.22.0). This concerns schema-template regular expressions in the tooling chain. npm includes the CLI in the production dependency graph despite its direct devDependency declaration. The config package pins effect exactly. Review a compatible patched Prisma release; npm's suggested 6.12.0 downgrade does not preserve the current stack.
-- Frontend: direct runtime Next.js 16.4.3 falls within the affected ranges ending at 16.4.4. Cache and response isolation advisories are GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj and GHSA-vvgp-ww4w-46vf. Other advisories are GHSA-7qx7-33qx-rqx2 (image optimization) and GHSA-f3mh-rxg3-f5g2 (Edge response headers). npm proposes 16.4.6. Schedule approval and regression testing for that core version change. One moderate package entry represents these seven advisories.
+- Backend: Prisma CLI, Client and PostgreSQL adapter remain aligned at 7.10.1. Prisma's `@prisma/config` pins vulnerable `effect` 3.20.0; a scoped override installs patched 3.22.1 for GHSA-7589-6fvf-x4pw (affected through 3.22.0). Build and client generation passed. Review the override when Prisma publishes a release with a patched pin.
+- Frontend: Next.js and `eslint-config-next` advanced from 16.4.3 to 16.4.6. This clears the seven recorded Next.js advisories affecting releases through 16.4.4: GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj, GHSA-vvgp-ww4w-46vf, GHSA-7qx7-33qx-rqx2 and GHSA-f3mh-rxg3-f5g2.
+- Frontend ESLint pulled vulnerable `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m); its override now installs patched 7.1.2. The backend retains the same override for Prisma tooling.
 - Fixed the development-only path eslint-config-next → typescript-eslint 8.72.1 → typescript-estree → minimatch 10.2.6 (GHSA-g3hv-75wg-m249, affected versions 7.0.0 through 11.0.0). Updating typescript-eslint within its existing range to 8.74.0 removed the related entries from the full audit.
