@@ -116,7 +116,7 @@ export function Pager({ pagination, change }: { pagination?: Pagination; change:
 
 export function SectionHeading({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return <header className="catalogue-heading">
-    <div><span className="page-kicker">CAFlow workspace</span><h1>{title}</h1><p className="business-lede">{description}</p></div>
+    <div><h1>{title}</h1><p className="business-lede">{description}</p></div>
     {children && <div className="business-actions">{children}</div>}
   </header>;
 }

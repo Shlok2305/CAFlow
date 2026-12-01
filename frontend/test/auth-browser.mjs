@@ -244,7 +244,7 @@ try {
     await page.locator('input[type=password]:visible').fill(value);
     await page.getByRole("button",{name:"Log in",exact:true}).click();
   };
-  await page.getByRole("heading",{name:"Welcome back"}).waitFor();
+  await page.getByRole("heading",{name:"Log in to CAFlow"}).waitFor();
   if (!focusedRun) {
     const rejected=page.waitForResponse(r=>r.url().endsWith("/auth/login") && r.request().method()==="POST");
     const [invalidResponse] = await Promise.all([rejected, login("WrongPassword1")]);
@@ -259,14 +259,14 @@ try {
     await page.getByLabel("Business type").selectOption(type);
     await page.getByRole("button", { name: "Create business" }).click();
     await page.waitForURL("**/dashboard");
-    await page.getByText(`Here is the latest recorded activity for ${businessName}.`).waitFor();
+    await page.locator(".overview-header .eyebrow").getByText(businessName, {exact:true}).waitFor();
   };
   await createBusiness("Corner Retail", "RETAIL");
   await page.getByRole("link", { name: "Add business" }).click();
   await createBusiness("Clothing Studio", "CLOTHING");
   const switcher = page.getByLabel("Switch business");
   await switcher.selectOption({ label: "Corner Retail" });
-  await page.getByText("Here is the latest recorded activity for Corner Retail.").waitFor();
+  await page.locator(".overview-header .eyebrow").getByText("Corner Retail", {exact:true}).waitFor();
   if (transactionsOnly) {
     await checkTransactions(page, screenshots);
   } else if (catalogueOnly) {
@@ -278,7 +278,7 @@ try {
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByText("Business profile saved.").waitFor();
     await page.getByRole("link", { name: "Overview", exact: true }).click();
-    await page.getByText("Here is the latest recorded activity for Corner Market.").waitFor();
+    await page.locator(".overview-header .eyebrow").getByText("Corner Market", {exact:true}).waitFor();
     await page.getByRole("button", { name: "Hide navigation" }).click();
     await page.getByRole("button", { name: "Show navigation" }).click();
     await page.setViewportSize({width:390,height:850});
@@ -291,10 +291,10 @@ try {
     await page.getByText(name,{exact:false}).first().waitFor();
     await switcher.selectOption({ label: "Clothing Studio" });
     await page.reload();
-    await page.getByText("Here is the latest recorded activity for Clothing Studio.").waitFor();
+    await page.locator(".overview-header .eyebrow").getByText("Clothing Studio", {exact:true}).waitFor();
     await page.evaluate(() => localStorage.setItem("caflow-selected-business", crypto.randomUUID()));
     await page.reload();
-    await page.getByText("Here is the latest recorded activity for Corner Market.").waitFor();
+    await page.locator(".overview-header .eyebrow").getByText("Corner Market", {exact:true}).waitFor();
     let release;
     const pending = new Promise(resolve => { release = resolve; });
     const meRoute = "**/api/v1/auth/me";
@@ -314,11 +314,24 @@ try {
     const cookie=(await page.context().cookies()).find(c=>c.name==="token");
     assert.ok(cookie?.httpOnly && !cookie.secure && cookie.sameSite==="Lax");
     assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
+    await page.locator(".profile-trigger").click();
     for(const width of [1280,390]){
       await page.setViewportSize({width,height:850});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:screenshots+"/dashboard-"+width+".png"});
     }
+    await page.locator(".profile-trigger").click();
+    const profileBounds = await page.locator(".profile-popover").boundingBox();
+    assert.ok(profileBounds && profileBounds.x >= 0 && profileBounds.x + profileBounds.width <= 390);
+    await page.locator(".profile-trigger").click();
+    for (const route of ["products", "reports", "assistant", "expenses", "settings"]) {
+      await page.goto(`${origin}/${route}`);
+      await page.getByRole("heading", {level:1}).first().waitFor();
+      await page.waitForFunction(() => !document.querySelector(".ui-skeleton"));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route);
+      await page.screenshot({path:`${screenshots}/${route}-390.png`});
+    }
+    await page.locator(".profile-trigger").click();
     await page.getByRole("button",{name:"Log out"}).click();
     await page.waitForURL("**/login**");
     await page.goto(origin+"/dashboard");

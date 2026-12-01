@@ -39,7 +39,7 @@ export default function AuthForm({registering=false,registered=false}:{registeri
     }
   }
   return <main className="account-page"><Brand/><section className="account-card">
-    <h1>{registering?"Create your account":"Welcome back"}</h1>
+    <h1>{registering?"Create your account":"Log in to CAFlow"}</h1>
     <p className="intro">{registering?"Set up your CAFlow workspace.":"Log in to your CAFlow workspace."}</p>
     {registered && <p className="notice success" role="status">Check your email to verify your account before logging in.</p>}
     <form onSubmit={submit} aria-busy={busy} aria-describedby={error?"auth-form-error":undefined}>

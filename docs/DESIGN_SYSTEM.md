@@ -1,5 +1,13 @@
 # Frontend design foundation
 
+## Product direction
+
+CAFlow keeps stock, sales, purchases, payments and reports together for Indian retail and clothing teams. Its interface should feel precise, grounded and efficient, like a working ledger at a shop counter. The public page explains a real transaction flow; the workspace puts recorded data and next actions first. Thin rules, quiet surfaces and tabular figures provide continuity across modules. Use teal for primary actions and links, and reserve status colours for actual states. Avoid decorative gradients, tilted mockups, generic greetings, repeated uppercase labels and fabricated figures.
+
+This visual refinement applies [Unslop by Damir Sokolovsky (@heydamir)](https://heydamir.design/unslop), licensed CC BY 4.0. The shared CSS tokens and page primitives carry the direction through the application without changing business logic or API contracts.
+
+The interface now uses 4 px corners for cards, inputs, buttons, menus, dialogs and the assistant. This gives the workspace the sharper edge requested for its ledger-like layout; circular loading markers remain circular.
+
 CAF-016B-1 establishes a calm financial workspace. The palette pairs a deep navy navigation rail with a warm neutral canvas and teal actions. Status colours remain distinct from brand colours. The token source is `frontend/app/design.css`; Tailwind 4 exposes the core colours through `@theme inline`. Light and dark themes use the same semantic variables, and the selected theme is stored locally. System preference is the initial default.
 
 Use the primitives in `frontend/src/components/ui` for new work: button, input, select, card, table, badge, native dialog, tooltip, skeleton, notice and empty state. Existing page controls retain their working contracts while shared CSS brings them into the new visual language. Use Lucide icons with visible labels; icon-only controls need an accessible name.

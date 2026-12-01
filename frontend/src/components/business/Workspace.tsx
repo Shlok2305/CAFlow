@@ -82,7 +82,7 @@ function WorkspaceShell({ children, name, email }: { children: ReactNode; name: 
   const ready = status === "ready" && (active || onboarding);
   return <div className={active ? `business-shell${collapsed ? " is-collapsed" : ""}` : "business-shell no-sidebar"}>
     {active && <aside id="business-sidebar" className="business-sidebar">
-      <div className="sidebar-brand"><Brand /><span className="sidebar-brand-caption">BUSINESS OS</span></div>
+      <div className="sidebar-brand"><Brand /></div>
       <div className="sidebar-workspace"><span className="sidebar-workspace-icon">{active.businessType === "CLOTHING" ? <Shirt size={18}/> : <Wallet size={18}/>}</span><div><strong>{active.name}</strong><small>{typeLabels[active.businessType]} workspace</small></div></div>
       <Navigation hideCostRoutes={active.role === "EMPLOYEE"} />
       <div className="sidebar-footer"><ShieldCheck size={15}/><span>Secure workspace</span></div>

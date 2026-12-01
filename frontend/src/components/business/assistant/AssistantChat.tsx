@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import api from "@/lib/api";
-import { BookOpen, MessageSquareText, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, MessageSquareText, Plus, Send, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui";
 
 type Conversation = { id: string; title: string; updatedAt: string };
@@ -133,7 +133,7 @@ export function AssistantChat({ businessId }: { businessId: string }) {
   }
   return <div className="assistant-layout">
     <section className="business-card assistant-history" aria-label="Conversation history">
-      <div className="catalogue-subheading"><div><span className="page-kicker">Your workspace</span><h2>Conversations</h2></div>
+      <div className="catalogue-subheading"><div><h2>Conversations</h2></div>
         <button type="button" className="secondary" disabled={sending || creating || listLoading} onClick={() => void create()}><Plus size={16} aria-hidden="true" /> New</button></div>
       {listLoading && <div role="status" aria-label="Loading conversations" className="resource-loading"><Skeleton /><Skeleton /><Skeleton /></div>}
       {listError && <div role="alert" className="catalogue-empty"><p>{listError}</p><button type="button" className="secondary" onClick={() => setListVersion(value => value + 1)}>Retry</button></div>}
@@ -146,18 +146,18 @@ export function AssistantChat({ businessId }: { businessId: string }) {
       {listCursor && <button type="button" className="secondary" disabled={moreLoading || sending} onClick={() => void loadMore()}>{moreLoading ? "Loading…" : "Load older conversations"}</button>}
     </section>
     <section className="business-card assistant-chat" aria-label="Business assistant">
-      <header className="assistant-chat-header"><div className="assistant-mark"><Sparkles size={21} aria-hidden="true" /></div>
-        <div><span className="page-kicker">Business intelligence</span><h1>AI Business Assistant</h1>
+      <header className="assistant-chat-header"><div className="assistant-mark"><MessageSquareText size={21} aria-hidden="true" /></div>
+        <div><h1>Business assistant</h1>
           <p>Ask about recorded business data, reporting periods and source records.</p></div></header>
       {error && <p id="assistant-error" role="alert" className="notice error">{error}</p>}
       <div className="assistant-messages" ref={messagePane} role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions">
         {messageLoading && <div role="status" aria-label="Loading messages" className="resource-loading"><Skeleton /><Skeleton /><Skeleton /></div>}
         {nextCursor && !messageLoading && <button type="button" className="secondary assistant-load-older" disabled={olderLoading} onClick={() => void loadEarlier()}>{olderLoading ? "Loading…" : "Load earlier messages"}</button>}
-        {!messages.length && !messageLoading && <div className="assistant-welcome"><Sparkles size={28} aria-hidden="true" />
+        {!messages.length && !messageLoading && <div className="assistant-welcome"><BookOpen size={28} aria-hidden="true" />
           <h2>What would you like to understand?</h2><p>Explore the figures and activity recorded for this workspace.</p>
           <div className="assistant-suggestions">{suggestions.map(item => <button type="button" key={item} className="secondary" disabled={sending} onClick={() => void send(undefined, item)}>{item}</button>)}</div></div>}
         {messages.map(item => <article className={`assistant-message ${item.role}`} key={item.id}>
-          <div className="assistant-message-heading"><span className="assistant-avatar">{item.role === "user" ? "You" : <Sparkles size={15} aria-hidden="true" />}</span>
+          <div className="assistant-message-heading"><span className="assistant-avatar">{item.role === "user" ? "You" : <MessageSquareText size={15} aria-hidden="true" />}</span>
             <strong>{item.role === "user" ? "You" : "CAFlow assistant"}</strong></div><Markdown content={item.content} />
           {!!sourcesByMessage[item.id]?.length && <div className="assistant-sources" aria-label="CAFlow data sources">
             <BookOpen size={14} aria-hidden="true" />{sourcesByMessage[item.id].map(source => <span key={source}>{source.replaceAll("_", " ")}</span>)}

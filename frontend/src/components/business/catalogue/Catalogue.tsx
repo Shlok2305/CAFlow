@@ -44,7 +44,11 @@ export function Catalogue({ business }: { business: BusinessSummary }) {
           <td><Badge tone={product.active ? "success" : "neutral"}>{product.active ? "Active" : "Archived"}</Badge></td>
         </tr>)}</tbody>
       </table></div>}
-      {products.response?.data.length === 0 && <p className="catalogue-empty">No products match these filters.</p>}
+      {products.response?.data.length === 0 && <div className="catalogue-empty">
+        <strong>{!search && !categoryId && active === "true" ? "No active products yet" : "No products match these filters"}</strong>
+        <p>{!search && !categoryId && active === "true" ? "Add a product to start tracking variants and stock." : "Try a different search, category or status."}</p>
+        {!search && !categoryId && active === "true" && canManage(business) && <Link className="primary" href="/products/new">Add product</Link>}
+      </div>}
       <Pager pagination={products.response?.pagination} change={setPage} />
     </section>
   </>;
