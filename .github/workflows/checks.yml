@@ -25,6 +25,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://caflow_test:synthetic_ci_only@127.0.0.1:5432/caflow_test?schema=public
       DATABASE_URL: postgresql://caflow_test:synthetic_ci_only@127.0.0.1:5432/caflow_test?schema=public
+      CAFLOW_CI_POSTGRES_SERVICE: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

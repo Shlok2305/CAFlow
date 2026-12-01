@@ -78,9 +78,14 @@ before(async () => {
   const client = new Client({ connectionString: url.href, connectionTimeoutMillis: 5000 });
   try {
     await client.connect();
+    // GitHub's loopback-published PostgreSQL service reports its Docker bridge IP.
+    const ciDockerService = process.env.GITHUB_ACTIONS === "true"
+      && process.env.CAFLOW_CI_POSTGRES_SERVICE === "true";
     const { rows: [target] } = await client.query(
       "SELECT current_database() = 'caflow_test' AND current_schema() = 'public' " +
-      "AND (inet_server_addr() <<= inet '127.0.0.0/8' OR inet_server_addr() = inet '::1') AS verified"
+      "AND (inet_server_addr() <<= inet '127.0.0.0/8' OR inet_server_addr() = inet '::1' " +
+      "OR ($1::boolean AND inet_server_addr() <<= inet '172.16.0.0/12')) AS verified",
+      [ciDockerService]
     );
     assert.ok(target.verified);
   } catch {
