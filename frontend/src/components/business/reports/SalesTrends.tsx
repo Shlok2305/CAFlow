@@ -48,16 +48,16 @@ export function SalesTrends({ trends }: { trends: FinancialReport["trends"] }) {
       <div className="financial-chart">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <BarChart data={points} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-            <CartesianGrid vertical={false} strokeDasharray="3 3" />
-            <XAxis dataKey="label" minTickGap={24} tick={{ fontSize: 12 }} />
-            <YAxis width={64} tickFormatter={value => "₹" + axis.format(value)} tick={{ fontSize: 12 }} />
-            <Tooltip formatter={(value, name, item) => {
+            <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--line)" />
+            <XAxis dataKey="label" minTickGap={24} tick={{ fontSize: 12, fill: "var(--text-muted)" }} />
+            <YAxis width={64} tickFormatter={value => "₹" + axis.format(value)} tick={{ fontSize: 12, fill: "var(--text-muted)" }} />
+            <Tooltip contentStyle={{ background: "var(--surface-raised)", border: "1px solid var(--line)", borderRadius: 10, color: "var(--text)" }} formatter={(value, name, item) => {
               const exact = (item.payload as (typeof points)[number] | undefined)?.exact;
               return [reportMoney(exact?.[name === "Net sales" ? "sales" : "purchases"] ?? String(value)), name];
             }} />
             <Legend />
-            <Bar dataKey="sales" name="Net sales" fill="#4f46a5" isAnimationActive={false} />
-            <Bar dataKey="purchases" name="Posted purchases" fill="#278578" isAnimationActive={false} />
+            <Bar dataKey="sales" name="Net sales" fill="var(--brand)" isAnimationActive={false} />
+            <Bar dataKey="purchases" name="Posted purchases" fill="var(--secondary)" isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>

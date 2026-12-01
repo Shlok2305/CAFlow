@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
+import { Badge, ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, requestError, ResourceNotice, useResource } from "../catalogue/client";
 import { documentDate, documentMoney, localDate, canWriteDocument, type DocumentKind } from "./document";
@@ -94,7 +95,7 @@ export function Payments({ business, documentId, kind, posted }: {
     </div>
     <ResourceNotice {...resource} />
     {data && posted && <dl className="catalogue-meta">
-      <div><dt>Payment status</dt><dd>{statuses[data.paymentStatus]}</dd></div>
+      <div><dt>Payment status</dt><dd><Badge tone={data.paymentStatus === "PAID" ? "success" : data.paymentStatus === "PARTIALLY_PAID" ? "warning" : "neutral"}>{statuses[data.paymentStatus]}</Badge></dd></div>
       <div><dt>Paid amount</dt><dd>{documentMoney(data.paidAmount)}</dd></div>
       <div><dt>Outstanding balance</dt><dd>{documentMoney(data.outstanding)}</dd></div>
     </dl>}
@@ -116,18 +117,15 @@ export function Payments({ business, documentId, kind, posted }: {
         }}>Close</button>
       </div>
     </form>}
-    {cancelling && <div className="business-actions">
-      <p>Cancel the {documentMoney(cancelling.amount)} payment?</p>
-      <button className="primary" disabled={pending} onClick={() => void cancel()}>Confirm payment cancellation</button>
-      <button className="secondary" disabled={pending} onClick={() => setCancelling(undefined)}>Keep payment</button>
-    </div>}
+    <ConfirmDialog open={!!cancelling} title="Cancel payment" description={`Cancel the ${documentMoney(cancelling?.amount ?? "0")} payment?`}
+      confirmLabel="Cancel payment" busy={pending} close={() => setCancelling(undefined)} confirm={() => void cancel()} />
     {error && <p className="notice error" role="alert">{error}</p>}
     {data && data.payments.length === 0 && <p className="catalogue-empty">No payments recorded.</p>}
     {!!data?.payments.length && <div className="catalogue-scroll"><table className="catalogue-table">
       <thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th>Details</th>{canCancel && <th>Actions</th>}</tr></thead>
       <tbody>{data.payments.map(payment => <tr key={payment.id}>
         <th scope="row">{documentDate(payment.date)}</th><td>{methods[payment.paymentMethod]}</td>
-        <td>{documentMoney(payment.amount)}</td><td>{payment.cancelledAt ? "Cancelled" : "Recorded"}</td>
+        <td>{documentMoney(payment.amount)}</td><td><Badge tone={payment.cancelledAt ? "error" : "success"}>{payment.cancelledAt ? "Cancelled" : "Recorded"}</Badge></td>
         <td>{payment.reference ?? "—"}{payment.notes && <small>{payment.notes}</small>}</td>
         {canCancel && <td>{!payment.cancelledAt && <button className="shell-button" disabled={pending}
           onClick={() => { setCancelling(payment); setRequestId(undefined); setError(""); }}>Cancel payment</button>}</td>}

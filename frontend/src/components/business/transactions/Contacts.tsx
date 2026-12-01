@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
+import { Badge, ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, Pager, query, requestError, ResourceNotice, SectionHeading, useResource } from "../catalogue/client";
 import { ContactBalance } from "./Payments";
@@ -96,13 +97,8 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
         <button type="button" className="secondary" disabled={pending} onClick={() => { setEditing(undefined); setError(""); }}>Cancel</button>
       </div>
     </form>}
-    {archive && <section className="business-card catalogue-panel" aria-label="Confirm archive">
-      <p className="business-lede">Archive {archive.name}? Existing documents will keep their references.</p>
-      <div className="business-actions">
-        <button type="button" className="primary" disabled={pending} onClick={() => void confirmArchive(archive)}>Confirm archive</button>
-        <button type="button" className="secondary" disabled={pending} onClick={() => { setArchive(undefined); setError(""); }}>Keep {name}</button>
-      </div>
-    </section>}
+    <ConfirmDialog open={!!archive} title={`Archive ${name}`} description={`Archive ${archive?.name ?? `this ${name}`}? Existing documents will keep their references.`}
+      confirmLabel={`Archive ${name}`} busy={pending} close={() => { setArchive(undefined); setError(""); }} confirm={() => { if (archive) void confirmArchive(archive); }} />
     {error && <p className="notice error" role="alert">{error}</p>}
     <section className="business-card catalogue-panel">
       <div className="catalogue-filters">
@@ -119,7 +115,7 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
           <th scope="row">{contact.name}</th>
           <td>{contact.email ?? "—"}{contact.phone && <small>{contact.phone}</small>}</td>
           <td>{contact.gstNumber ?? "—"}</td>
-          <td><span className="catalogue-chip">{contact.active ? "Active" : "Archived"}</span></td>
+          <td><Badge tone={contact.active ? "success" : "neutral"}>{contact.active ? "Active" : "Archived"}</Badge></td>
           <td>
             <details onToggle={event => {
               const open = event.currentTarget.open;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
+import { Badge, ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, Pager, query, requestError, ResourceNotice, SectionHeading, useResource } from "../catalogue/client";
 import { documentDate, documentMoney, localDate } from "../transactions/document";
@@ -112,13 +113,8 @@ export function Expenses({ business }: { business: BusinessSummary }) {
         <button type="button" className="secondary" disabled={pending} onClick={() => { setEditing(undefined); setError(""); }}>Discard</button>
       </div>
     </form>}
-    {cancelling && <section className="business-card catalogue-panel" aria-label="Confirm cancellation">
-      <p>Cancel {cancelling.title}? It will remain in history and be excluded from totals.</p>
-      <div className="business-actions">
-        <button className="primary" disabled={pending} onClick={() => void cancelExpense()}>Confirm cancellation</button>
-        <button className="secondary" disabled={pending} onClick={() => { setCancelling(undefined); setError(""); }}>Keep expense</button>
-      </div>
-    </section>}
+    <ConfirmDialog open={!!cancelling} title="Cancel expense" description={`Cancel ${cancelling?.title ?? "this expense"}? It will remain in history and be excluded from totals.`}
+      confirmLabel="Cancel expense" busy={pending} close={() => { setCancelling(undefined); setError(""); }} confirm={() => void cancelExpense()} />
     {error && <p role="alert" className="notice error">{error}</p>}
     <section className="business-card catalogue-panel">
       <div className="catalogue-filters">
@@ -134,7 +130,7 @@ export function Expenses({ business }: { business: BusinessSummary }) {
         <tbody>{resource.response.data.map(item => <tr key={item.id}>
           <th scope="row">{item.title}{item.notes && <small>{item.notes}</small>}</th>
           <td>{documentDate(item.date)}</td><td>{categories[item.category]}</td><td>{methods[item.paymentMethod]}</td>
-          <td>{documentMoney(item.amount)}</td><td>{item.cancelledAt ? "Cancelled" : "Recorded"}</td>
+          <td>{documentMoney(item.amount)}</td><td><Badge tone={item.cancelledAt ? "error" : "success"}>{item.cancelledAt ? "Cancelled" : "Recorded"}</Badge></td>
           {canManage && <td>{!item.cancelledAt && <div className="business-actions">
             <button className="shell-button" aria-label={`Edit ${item.title}`} disabled={pending} onClick={() => {
               setEditing(item); setCancelling(undefined); setError("");

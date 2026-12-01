@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import api from "@/lib/api";
+import { ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
 import { base, Pager, query, requestError, ResourceNotice, SectionHeading, stock, useResource } from "../catalogue/client";
 import { DocumentForm } from "./DocumentForm";
@@ -122,13 +123,8 @@ function DocumentDetail({ business, kind, initial, url, reload }: {
         {kind === "sales" && <button type="button" className="secondary" onClick={() => window.print()}>Print invoice</button>}
         {canCancel && !confirming && <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>Cancel document</button>}
       </SectionHeading>
-      {confirming && <section className="business-card catalogue-panel" aria-label="Confirm document cancellation">
-        <p className="business-lede">{isDraft ? "Cancel this draft?" : "Cancel this posted document and reverse its stock movements?"}</p>
-        <div className="business-actions">
-          <button type="button" className="primary" disabled={pending} onClick={() => void transition("cancel")}>Confirm cancellation</button>
-          <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Keep document</button>
-        </div>
-      </section>}
+      <ConfirmDialog open={confirming} title="Cancel document" description={isDraft ? "Cancel this draft?" : "Cancel this posted document and reverse its stock movements?"}
+        confirmLabel="Cancel document" busy={pending} close={() => setConfirming(false)} confirm={() => void transition("cancel")} />
       {message && <p className="notice success" role="status">{message}</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
     </div>

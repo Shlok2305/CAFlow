@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 import { roleLabels, type BusinessRole } from "./BusinessProvider";
+import { Badge, ConfirmDialog } from "@/components/ui";
 
 type Member = { id: string; role: BusinessRole; createdAt: string; user: { id: string; name: string; email: string } };
 type Invitation = { id: string; email: string; role: BusinessRole; createdAt: string; expiresAt: string };
@@ -14,6 +15,7 @@ export default function TeamManagement({ id, role }: { id: string; role: Busines
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmation, setConfirmation] = useState<{ title: string; action: () => Promise<unknown>; success: string }>();
   const base = `/businesses/${id}/team`;
   const reload = useCallback(async () => {
     const [people, pending] = await Promise.all([
@@ -48,13 +50,13 @@ export default function TeamManagement({ id, role }: { id: string; role: Busines
     {loading ? <p role="status">Loading team…</p> : <>
       <h3>Members</h3>
       {members.length ? <div className="catalogue-scroll"><table className="catalogue-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>
-        {members.map(member => <tr key={member.id}><td>{member.user.name}</td><td>{member.user.email}</td><td>{roleLabels[member.role]}</td><td>
+        {members.map(member => <tr key={member.id}><td>{member.user.name}</td><td>{member.user.email}</td><td><Badge tone={member.role === "OWNER" ? "success" : "neutral"}>{roleLabels[member.role]}</Badge></td><td>
           {manageable(member.role) && member.user.id !== (state.status === "authenticated" ? state.user.id : "") ? <>
             <select aria-label={`Role for ${member.user.name}`} value={member.role} disabled={busy} onChange={event => {
               const nextRole = event.target.value as BusinessRole;
-              if (window.confirm(`Change ${member.user.name} to ${roleLabels[nextRole]}?`)) void run(() => api.patch(`${base}/members/${member.id}`, { role: nextRole }), "Role updated.");
+              setConfirmation({ title: `Change ${member.user.name} to ${roleLabels[nextRole]}?`, action: () => api.patch(`${base}/members/${member.id}`, { role: nextRole }), success: "Role updated." });
             }}><option value="EMPLOYEE">Employee</option><option value="ACCOUNTANT">Accountant</option>{role === "OWNER" && <option value="ADMIN">Admin</option>}</select>
-            <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm(`Remove ${member.user.name} from this business?`)) void run(() => api.delete(`${base}/members/${member.id}`), "Member removed."); }}>Remove</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmation({ title: `Remove ${member.user.name} from this business?`, action: () => api.delete(`${base}/members/${member.id}`), success: "Member removed." })}>Remove</button>
           </> : "—"}
         </td></tr>)}
       </tbody></table></div> : <p>No members yet.</p>}
@@ -64,11 +66,16 @@ export default function TeamManagement({ id, role }: { id: string; role: Busines
         <button className="primary" disabled={busy}>Send invitation</button></form>
       <h3>Pending invitations</h3>
       {invitations.length ? <div className="catalogue-scroll"><table className="catalogue-table"><thead><tr><th>Email</th><th>Role</th><th>Expires</th><th>Actions</th></tr></thead><tbody>
-        {invitations.map(item => <tr key={item.id}><td>{item.email}</td><td>{roleLabels[item.role]}</td><td>{new Date(item.expiresAt).toLocaleDateString("en-IN")}{new Date(item.expiresAt) <= new Date() ? " (expired)" : ""}</td><td>
+        {invitations.map(item => <tr key={item.id}><td>{item.email}</td><td><Badge tone="warning">{roleLabels[item.role]}</Badge></td><td>{new Date(item.expiresAt).toLocaleDateString("en-IN")}{new Date(item.expiresAt) <= new Date() ? " (expired)" : ""}</td><td>
           {manageable(item.role) ? <><button type="button" className="secondary" disabled={busy} onClick={() => void run(() => api.post(`${base}/invitations/${item.id}/resend`), "Invitation resent.")}>Resend</button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm(`Revoke the invitation for ${item.email}?`)) void run(() => api.delete(`${base}/invitations/${item.id}`), "Invitation revoked."); }}>Revoke</button></> : "—"}
+            <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmation({ title: `Revoke the invitation for ${item.email}?`, action: () => api.delete(`${base}/invitations/${item.id}`), success: "Invitation revoked." })}>Revoke</button></> : "—"}
         </td></tr>)}
       </tbody></table></div> : <p>No pending invitations.</p>}
     </>}
+    <ConfirmDialog open={!!confirmation} title="Confirm team change" description={confirmation?.title ?? ""} confirmLabel="Confirm change" busy={busy}
+      close={() => setConfirmation(undefined)} confirm={() => {
+        if (!confirmation) return;
+        void run(confirmation.action, confirmation.success).finally(() => setConfirmation(undefined));
+      }} />
   </section>;
 }

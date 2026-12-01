@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
+import { Badge, ConfirmDialog } from "@/components/ui";
 import type { BusinessSummary } from "../BusinessProvider";
 import {
   base, canManage, CategoryPicker, combination, currency, Pager, query, requestError, ResourceNotice,
@@ -40,7 +41,7 @@ export function Catalogue({ business }: { business: BusinessSummary }) {
           <td>{product.category?.name ?? "Uncategorised"}</td>
           <td>{product.variants.length}</td>
           <td>{currency(product.variants[0]?.sellingPrice)}{product.variants.length > 1 ? " for first variant" : ""}</td>
-          <td><span className="catalogue-chip">{product.active ? "Active" : "Archived"}</span></td>
+          <td><Badge tone={product.active ? "success" : "neutral"}>{product.active ? "Active" : "Archived"}</Badge></td>
         </tr>)}</tbody>
       </table></div>}
       {products.response?.data.length === 0 && <p className="catalogue-empty">No products match these filters.</p>}
@@ -79,7 +80,7 @@ function ProductDetailsBody({ business, product, reload }: {
       <dl className="catalogue-meta">
         <div><dt>Category</dt><dd>{product.category?.name ?? "Uncategorised"}</dd></div>
         <div><dt>Unit</dt><dd>{product.unit}</dd></div>
-        <div><dt>Status</dt><dd>{product.active ? "Active" : "Archived"}</dd></div>
+        <div><dt>Status</dt><dd><Badge tone={product.active ? "success" : "neutral"}>{product.active ? "Active" : "Archived"}</Badge></dd></div>
       </dl>
     </section>
     <section className="business-card catalogue-panel">
@@ -106,11 +107,9 @@ function ProductDetailsBody({ business, product, reload }: {
     {manage && <section className="business-card catalogue-panel">
       <div className="catalogue-subheading"><h2>Archive product</h2>
         {!confirm && <button className="secondary" onClick={() => setConfirm(true)}>Archive product</button>}</div>
-      {confirm && <div className="business-actions">
-        <p>Archive {product.name}?</p>
-        <button className="secondary" disabled={pending} onClick={() => void archive()}>Confirm archive</button>
-        <button className="shell-button" disabled={pending} onClick={() => setConfirm(false)}>Cancel</button>
-      </div>}
+      <p className="hint">Archived products remain available on historical documents.</p>
+      <ConfirmDialog open={confirm} title="Archive product" description={`Archive ${product.name}?`} confirmLabel="Archive product" busy={pending}
+        close={() => setConfirm(false)} confirm={() => void archive()} />
       {error && <p role="alert" className="notice error">{error}</p>}
     </section>}
   </>;
@@ -176,11 +175,8 @@ export function Categories({ business }: { business: BusinessSummary }) {
       <div className="business-actions"><button className="primary" disabled={pending}>{editing === "new" ? "Create category" : "Save category"}</button>
         <button type="button" className="secondary" disabled={pending} onClick={() => { setEditing(undefined); setError(""); }}>Cancel</button></div>
     </form>}
-    {archiving && <div className="business-card catalogue-panel">
-      <p>Archive {archiving.name}?</p>
-      <div className="business-actions"><button className="secondary" disabled={pending} onClick={() => void archive(archiving)}>Confirm archive</button>
-        <button className="shell-button" disabled={pending} onClick={() => { setArchiving(undefined); setError(""); }}>Cancel</button></div>
-    </div>}
+    <ConfirmDialog open={!!archiving} title="Archive category" description={`Archive ${archiving?.name ?? "this category"}?`} confirmLabel="Archive category" busy={pending}
+      close={() => { setArchiving(undefined); setError(""); }} confirm={() => { if (archiving) void archive(archiving); }} />
     {error && <p role="alert" className="notice error">{error}</p>}
     <section className="business-card catalogue-panel">
       <div className="catalogue-filters">
@@ -193,7 +189,7 @@ export function Categories({ business }: { business: BusinessSummary }) {
       {!!categories.response?.data.length && <div className="catalogue-scroll"><table className="catalogue-table">
         <thead><tr><th>Category</th><th>Status</th>{canManage(business) && <th>Actions</th>}</tr></thead>
         <tbody>{categories.response.data.map(category => <tr key={category.id}>
-          <th scope="row">{category.name}</th><td>{category.active ? "Active" : "Archived"}</td>
+          <th scope="row">{category.name}</th><td><Badge tone={category.active ? "success" : "neutral"}>{category.active ? "Active" : "Archived"}</Badge></td>
           {canManage(business) && <td>{category.active && <div className="business-actions">
             <button className="shell-button" disabled={pending} onClick={() => { setEditing(category); setArchiving(undefined); setError(""); }}>Edit</button>
             <button className="shell-button" disabled={pending} onClick={() => { setArchiving(category); setEditing(undefined); setError(""); }}>Archive</button>

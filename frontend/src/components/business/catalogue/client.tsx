@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { isAxiosError } from "axios";
 import api from "@/lib/api";
 import { useBusiness, type BusinessSummary } from "../BusinessProvider";
+import { Skeleton } from "@/components/ui";
 
 export type Category = { id: string; name: string; active: boolean };
 export type Variant = {
@@ -76,7 +77,9 @@ function TenantContent({ business, children }: {
 }
 
 export function ResourceNotice({ pending, error, reload }: { pending: boolean; error?: string; reload: () => void }) {
-  if (pending) return <p role="status" className="catalogue-empty">Loading…</p>;
+  if (pending) return <div role="status" aria-label="Loading records" className="resource-loading">
+    <Skeleton /><Skeleton /><Skeleton />
+  </div>;
   if (error) return <div role="alert" className="catalogue-empty">
     <p>{error}</p><button type="button" className="shell-button" onClick={reload}>Retry</button>
   </div>;
@@ -97,7 +100,7 @@ export function Pager({ pagination, change }: { pagination?: Pagination; change:
 
 export function SectionHeading({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return <header className="catalogue-heading">
-    <div><h1>{title}</h1><p className="business-lede">{description}</p></div>
+    <div><span className="page-kicker">CAFlow workspace</span><h1>{title}</h1><p className="business-lede">{description}</p></div>
     {children && <div className="business-actions">{children}</div>}
   </header>;
 }

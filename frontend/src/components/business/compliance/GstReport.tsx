@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Badge } from "@/components/ui";
 import { useState, type FormEvent } from "react";
 import { base, query, ResourceNotice, SectionHeading, useResource } from "../catalogue/client";
 import { csvCell, getPreset, reportMoney } from "../reports/reportData";
@@ -107,7 +108,7 @@ function Register({ rows, kind, period }: { rows: RegisterRow[]; kind: "sales" |
           <td>{row.partyName ?? "Walk-in customer"}<small>{stateName(row.placeOfSupplyStateCode)}{row.transactionType ? ` · ${row.transactionType}` : ""}</small>
             {row.supplierGstin && <small>Supplier GSTIN {row.supplierGstin}</small>}
             {row.recipientGstin && <small>Recipient GSTIN {row.recipientGstin}</small>}</td>
-          <td>{row.status === "CANCELLED" ? "Cancelled" : "Posted"}
+          <td><Badge tone={row.status === "CANCELLED" ? "error" : "success"}>{row.status === "CANCELLED" ? "Cancelled" : "Posted"}</Badge>
             {row.completeness === "INCOMPLETE" && <small className="catalogue-warning">GST details incomplete</small>}
             {!!row.reviewReasons.length && <small>{row.reviewReasons.join(" · ")}</small>}</td>
           <td>{reportMoney(row.recordedTax)}</td>

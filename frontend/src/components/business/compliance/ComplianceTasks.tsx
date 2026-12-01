@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
+import { Badge, ConfirmDialog } from "@/components/ui";
 import { base, requestError, ResourceNotice, useResource } from "../catalogue/client";
 import { documentDate } from "../transactions/document";
 import type { BusinessSummary } from "../BusinessProvider";
@@ -68,11 +69,9 @@ export function ComplianceTasks({ business }: { business: BusinessSummary }) {
         <button type="button" className="secondary" disabled={pending} onClick={() => { setEditing(undefined); setError(""); }}>Discard changes</button>
       </div>
     </form>}
-    {remove && <div className="business-actions">
-      <p>Delete {remove.title}?</p>
-      <button className="primary" disabled={pending} onClick={() => void change(() => api.delete(`${url}/${remove.id}`))}>Delete task</button>
-      <button className="secondary" disabled={pending} onClick={() => setRemove(undefined)}>Keep task</button>
-    </div>}
+    <ConfirmDialog open={!!remove} title="Delete task" description={`Delete ${remove?.title ?? "this task"}?`}
+      confirmLabel="Delete task" busy={pending} close={() => setRemove(undefined)}
+      confirm={() => { if (remove) void change(() => api.delete(`${url}/${remove.id}`)); }} />
     {error && <p className="notice error" role="alert">{error}</p>}
     <ResourceNotice {...resource} />
     {resource.response?.data.length === 0 && <p className="catalogue-empty">No compliance tasks yet.</p>}
@@ -80,7 +79,7 @@ export function ComplianceTasks({ business }: { business: BusinessSummary }) {
       <thead><tr><th>Task</th><th>Period and due date</th><th>Status</th><th>Source and notes</th><th>Actions</th></tr></thead>
       <tbody>{resource.response.data.map(item => <tr key={item.id}>
         <th scope="row">{item.title}<small>{item.description}</small></th>
-        <td>{item.taxPeriod}<small>{documentDate(item.dueDate)}</small></td><td>{statuses[item.status]}</td>
+        <td>{item.taxPeriod}<small>{documentDate(item.dueDate)}</small></td><td><Badge tone={item.status === "COMPLETED" ? "success" : item.status === "OVERDUE" ? "error" : "warning"}>{statuses[item.status]}</Badge></td>
         <td>{item.sourceUrl && <a className="text-link" href={item.sourceUrl} target="_blank" rel="noreferrer">Official source</a>}
           {item.ruleEffectiveDate && <small>Effective {documentDate(item.ruleEffectiveDate)}</small>}
           {item.verifiedOn && <small>Checked {documentDate(item.verifiedOn)}</small>}

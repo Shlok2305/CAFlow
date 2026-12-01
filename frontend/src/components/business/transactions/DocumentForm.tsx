@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import api from "@/lib/api";
+import { Plus, Trash2 } from "lucide-react";
 import type { BusinessSummary } from "../BusinessProvider";
 import {
   base, combination, Pager, query, requestError, ResourceNotice, SectionHeading, useResource,
@@ -116,7 +117,7 @@ function LineFields({ business, kind, line, index, update, remove, gstMode, spli
     </div>
     <div className="catalogue-subheading trade-line-total">
       <span>Estimated line total <strong>{previewMoney(estimate.total)}</strong></span>
-      {remove && <button type="button" className="secondary" onClick={remove}>Remove line {index + 1}</button>}
+      {remove && <button type="button" className="secondary" onClick={remove}><Trash2 size={15} aria-hidden="true" /> Remove line {index + 1}</button>}
     </div>
   </fieldset>;
 }
@@ -216,6 +217,7 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
     </SectionHeading>
     <form className="catalogue-form" onSubmit={save} aria-busy={pending}>
       <fieldset disabled={pending} className="trade-form-layout">
+        <div className="trade-entry">
         <fieldset className="business-card">
           <legend>Document details</legend>
           <div className="business-fields">
@@ -252,7 +254,8 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
           remove={lines.length > 1 ? () => setLines(previous => previous.filter(item => item.key !== line.key)) : undefined} />)}
         <div><button type="button" className="secondary" disabled={lines.length >= 100} onClick={() => {
           setLines(previous => [...previous, newLine(nextKey)]); setNextKey(previous => previous + 1);
-        }}>Add line</button></div>
+        }}><Plus size={16} aria-hidden="true" /> Add line</button></div>
+        </div>
         <section className="business-card trade-estimate">
           <h2>Estimated totals</h2>
           <dl className="trade-totals">

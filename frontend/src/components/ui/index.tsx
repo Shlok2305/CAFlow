@@ -21,3 +21,15 @@ export function Dialog({ open, title, children, close }: { open: boolean; title:
       <div className="ui-dialog-heading"><h2>{title}</h2><Button variant="ghost" onClick={close} aria-label="Close dialog">Close</Button></div>{children}
   </dialog>;
 }
+export function ConfirmDialog({ open, title, description, confirmLabel, close, confirm, busy = false }: {
+  open: boolean; title: string; description: string; confirmLabel: string;
+  close: () => void; confirm: () => void; busy?: boolean;
+}) {
+  return <Dialog open={open} title={title} close={close}>
+    <p className="ui-dialog-description">{description}</p>
+    <div className="ui-dialog-actions">
+      <Button type="button" variant="secondary" disabled={busy} onClick={close}>Keep current</Button>
+      <button type="button" className="ui-button ui-button-danger" disabled={busy} onClick={confirm}>{busy ? "Working…" : confirmLabel}</button>
+    </div>
+  </Dialog>;
+}
