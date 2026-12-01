@@ -42,5 +42,8 @@
     "prisma": "^7.10.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0"
   }
 }

@@ -10,6 +10,8 @@ Business onboarding, catalogue, inventory, contacts, purchases, sales, expenses,
 
 ## Dependency advisories
 
+The CAF-015 SDK install exposed a critical Windows command-injection advisory in Prisma's transitive `cross-spawn` 7.0.6. A package override now resolves it to 7.1.2. The remaining production-only audit reports the three Prisma/effect high entries tracked below.
+
 Full and production-only npm audits both report the following pinned dependencies. Public deployment requires a patch review and repeat audit.
 
 - Backend: Prisma CLI 7.10.1 → @prisma/config 7.10.1 → effect 3.20.0. The three high package entries share GHSA-7589-6fvf-x4pw (effect through 3.22.0). This concerns schema-template regular expressions in the tooling chain. npm includes the CLI in the production dependency graph despite its direct devDependency declaration. The config package pins effect exactly. Review a compatible patched Prisma release; npm's suggested 6.12.0 downgrade does not preserve the current stack.
