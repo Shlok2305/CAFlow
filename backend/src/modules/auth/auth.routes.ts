@@ -8,6 +8,7 @@ export function createAuthRouter(
     login: RequestHandler;
     authenticate: RequestHandler;
     me: RequestHandler;
+    updateProfile: RequestHandler;
     logout: RequestHandler;
     resendVerification: RequestHandler;
     forgotPassword: RequestHandler;
@@ -25,6 +26,7 @@ export function createAuthRouter(
   });
   router.use(trustedOrigin());
   router.get("/me", handlers.authenticate, handlers.me);
+  router.patch("/me", handlers.authenticate, limiters.account, handlers.updateProfile);
   router.post("/logout", handlers.logout);
   router.post("/register", limiters.registration, handlers.register);
   router.post("/login", limiters.login, handlers.login);

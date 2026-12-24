@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -46,9 +47,9 @@ export function Inventory({ business, lowOnly = false }: { business: BusinessSum
         <label>Search inventory<input maxLength={100} value={search} placeholder="Product name or SKU"
           onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
         <CategoryPicker business={business} selected={categoryId} change={id => { setCategoryId(id); setPage(1); }} forFilter />
-        <label>Stock status<select value={lowStock} onChange={event => { setLowStock(event.target.value); setPage(1); }}>
+        <label>Stock status<Select value={lowStock} onChange={event => { setLowStock(event.target.value); setPage(1); }}>
           <option value="">All stock</option><option value="true">Low stock</option>
-        </select></label>
+        </Select></label>
       </div>
       <ResourceNotice {...quantities} />
       {!!quantities.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
@@ -124,18 +125,18 @@ export function AdjustStock({ business }: { business: BusinessSummary }) {
       {rows.response?.data.length === 0 && <p className="catalogue-empty">No matching variants. Add a product or change the search.</p>}
       <form className="catalogue-inline-form" onSubmit={submit} aria-busy={pending}>
         <fieldset className="business-fields" disabled={pending}>
-          <label>Variant<select name="variant" required value={variant?.id ?? ""} onChange={event => {
+          <label>Variant<Select name="variant" required value={variant?.id ?? ""} onChange={event => {
             setVariant(options.find(item => item.id === event.target.value));
             setRecorded(undefined);
           }}>
             <option value="">Choose a variant</option>
             {variant && !options.some(row => row.id === variant.id) && <option value={variant.id}>{variant.sku} — {variant.product.name}</option>}
             {options.map(row => <option key={row.id} value={row.id}>{row.sku} — {row.product.name}</option>)}
-          </select>{variant && <small className="hint">On hand {stock(variant.currentStock)} {variant.product.unit}</small>}</label>
-          <label>Movement type<select name="type" value={type} onChange={event => setType(event.target.value)}>
+          </Select>{variant && <small className="hint">On hand {stock(variant.currentStock)} {variant.product.unit}</small>}</label>
+          <label>Movement type<Select name="type" value={type} onChange={event => setType(event.target.value)}>
             <option value="STOCK_IN">Stock in</option><option value="STOCK_OUT">Stock out</option>
             <option value="ADJUSTMENT">Adjustment</option>
-          </select></label>
+          </Select></label>
           <label>Quantity<input name="quantity" type="number" required step="0.001" min={type === "ADJUSTMENT" ? undefined : "0.001"}
             value={quantity} onChange={event => setQuantity(event.target.value)} />
             {type === "ADJUSTMENT" && <small className="hint">Use a positive number to add or a negative number to remove stock.</small>}</label>
@@ -169,15 +170,15 @@ export function MovementHistory({ business }: { business: BusinessSummary }) {
       <div className="catalogue-filters">
         <label>Find a variant<input maxLength={100} value={variantSearch} placeholder="Product name or SKU"
           onChange={event => { setVariantId(""); setVariantSearch(event.target.value); setVariantPage(1); setPage(1); }} /></label>
-        <label>Variant<select value={variantId} onChange={event => { setVariantId(event.target.value); setPage(1); }}>
+        <label>Variant<Select value={variantId} onChange={event => { setVariantId(event.target.value); setPage(1); }}>
           <option value="">All variants</option>
           {variants.response?.data.map(row => <option key={row.id} value={row.id}>{row.sku} — {row.product.name}</option>)}
-        </select></label>
-        <label>Movement type<select value={type} onChange={event => { setType(event.target.value); setPage(1); }}>
+        </Select></label>
+        <label>Movement type<Select value={type} onChange={event => { setType(event.target.value); setPage(1); }}>
           <option value="">All movements</option>
           {["OPENING", "STOCK_IN", "STOCK_OUT", "ADJUSTMENT"].map(value =>
             <option key={value} value={value}>{movementLabels[value]}</option>)}
-        </select></label>
+        </Select></label>
       </div>
       {variants.error && <ResourceNotice {...variants} />}
       {(variants.response?.pagination?.totalPages ?? 0) > 1 &&

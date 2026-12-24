@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { isAxiosError } from "axios";
@@ -58,9 +59,9 @@ export default function BusinessForm({ profile, action, onSave, disabled = false
       <fieldset disabled={saving || disabled}>
         <div className="business-fields">
           <label>Business name<input name="name" required minLength={2} maxLength={120} defaultValue={profile?.name} /></label>
-          <label>Business type<select name="businessType" defaultValue={profile?.businessType ?? "RETAIL"}>
+          <label>Business type<Select name="businessType" defaultValue={profile?.businessType ?? "RETAIL"}>
             <option value="RETAIL">Retail</option><option value="CLOTHING">Clothing</option>
-          </select></label>
+          </Select></label>
           <label>Business email <span>Optional</span><input name="email" type="email" maxLength={255} defaultValue={profile?.email ?? ""} /></label>
           <label>Phone number <span>Optional</span><input name="phone" type="tel" maxLength={24} defaultValue={profile?.phone ?? ""} /></label>
           <label className="field-wide">Address <span>Optional</span><textarea name="address" rows={3} maxLength={500} defaultValue={profile?.address ?? ""} /></label>

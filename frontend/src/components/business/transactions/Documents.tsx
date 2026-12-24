@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -44,10 +45,10 @@ function DocumentList({ business, kind }: { business: BusinessSummary; kind: Doc
       <div className="catalogue-filters">
         <label>Search documents<input maxLength={100} placeholder={`Number or ${info.party.toLowerCase()}`}
           value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
-        <label>Status<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
+        <label>Status<Select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
           <option value="">All statuses</option>
           {statuses.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select></label>
+        </Select></label>
       </div>
       <ResourceNotice {...resource} />
       {resource.response?.data.length === 0 && <p className="catalogue-empty">No documents match these filters.</p>}

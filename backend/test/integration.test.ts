@@ -294,6 +294,26 @@ test("login returns safe fields, verifies normalized email, and issues the expec
   assert.ok(!JSON.stringify(result.body).includes(password));
 });
 
+test("profile edits require an authenticated session and accept only a display name", async t => {
+  const send = await start(t);
+  const account = fixture("profile");
+  await send("/auth/register", account);
+  const login = await send("/auth/login", account);
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie")!.split(";")[0];
+  const headers = { "content-type": "application/json", origin: "http://localhost:3000" };
+  const patch = (body: object, requestHeaders = headers) =>
+    send("/auth/me", body, { method: "PATCH", headers: requestHeaders });
+  assert.equal((await patch({ name: "New name" })).status, 401);
+  const trusted = { ...headers, cookie };
+  assert.equal((await patch({ name: "New name" }, { ...trusted, origin: "https://untrusted.example" })).status, 403);
+  assert.equal((await patch({ name: "New name", email: "other@example.test" }, trusted)).status, 400);
+  const updated = await patch({ name: "  New name  " }, trusted);
+  assert.equal(updated.status, 200);
+  assert.deepEqual(updated.body.data, { ...login.body.data, name: "New name" });
+  assert.deepEqual((await send("/auth/me", undefined, { headers: { cookie } })).body.data, updated.body.data);
+});
+
 test("unknown email and incorrect password yield identical generic errors without cookies", async t => {
   const send = await start(t);
   const account = fixture("wrong-password");

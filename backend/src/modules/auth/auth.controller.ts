@@ -58,6 +58,12 @@ export function me(req: Request, res: Response): void {
   res.json({ success: true, data: req.auth!.user });
 }
 
+export async function updateProfile(req: Request, res: Response): Promise<void> {
+  const { name } = registerSchema.pick({ name: true }).strict().parse(req.body);
+  await prisma.user.update({ where: { id: req.auth!.user.id }, data: { name } });
+  res.json({ success: true, data: { ...req.auth!.user, name } });
+}
+
 export async function logout(req: Request, res: Response): Promise<void> {
   const claims = verifiedClaims(req);
   if (claims) {

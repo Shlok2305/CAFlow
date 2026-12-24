@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import { useRef, useState, type FormEvent } from "react";
 import api from "@/lib/api";
@@ -33,6 +34,7 @@ export function BalanceSummary({ businessId, party }: { businessId: string; part
   return <div className="catalogue-metrics trade-metrics"><div className="business-card">
     <span>{party === "supplier" ? "Outstanding supplier payables" : "Outstanding customer balances"}</span>
     <strong>{documentMoney(resource.response.data.outstanding)}</strong>
+    <small>{party === "supplier" ? "Payments made" : "Payments received"}: {documentMoney(resource.response.data.paidAmount)}</small>
   </div></div>;
 }
 
@@ -106,9 +108,9 @@ export function Payments({ business, documentId, kind, posted }: {
       <fieldset className="business-fields" disabled={pending}>
         <label>Amount (INR)<input name="amount" required inputMode="decimal" pattern="[0-9]{1,16}(\.[0-9]{1,2})?" defaultValue={data?.outstanding} /></label>
         <label>Payment date<input name="date" type="date" required defaultValue={localDate()} /></label>
-        <label>Payment method<select name="paymentMethod">
+        <label>Payment method<Select name="paymentMethod">
           {Object.entries(methods).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
-        </select></label>
+        </Select></label>
         <label>Reference<input name="reference" maxLength={120} /></label>
         <label className="field-wide">Notes<textarea name="notes" maxLength={2000} rows={2} /></label>
       </fieldset>

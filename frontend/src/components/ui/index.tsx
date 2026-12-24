@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 
 const cx = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" ");
 export function Button({ variant = "primary", className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" }) {
   return <button className={cx("ui-button", `ui-button-${variant}`, className)} {...props}/>;
 }
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) { return <input className={cx("ui-input", className)} {...props}/>; }
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) { return <select className={cx("ui-input", className)} {...props}/>; }
+export { default as Select } from "./Select";
 export function Card({ className, ...props }: HTMLAttributes<HTMLElement>) { return <section className={cx("ui-card", className)} {...props}/>; }
 export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "success" | "warning" | "error"; children: ReactNode }) { return <span className={`ui-badge ui-badge-${tone}`}>{children}</span>; }
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) { return <div className="ui-table-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className={cx("ui-table", className)} {...props}/></div>; }

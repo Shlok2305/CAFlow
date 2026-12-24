@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,9 +29,9 @@ export function Catalogue({ business }: { business: BusinessSummary }) {
       <div className="catalogue-filters">
         <label>Search products<input maxLength={100} value={search} placeholder="Product name or SKU" onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
         <CategoryPicker business={business} selected={categoryId} change={id => { setCategoryId(id); setPage(1); }} forFilter />
-        <label>Status<select value={active} onChange={event => { setActive(event.target.value); setPage(1); }}>
+        <label>Status<Select value={active} onChange={event => { setActive(event.target.value); setPage(1); }}>
           <option value="true">Active</option><option value="false">Archived</option><option value="all">All statuses</option>
-        </select></label>
+        </Select></label>
       </div>
       <ResourceNotice {...products} />
       {!!products.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">
@@ -185,9 +186,9 @@ export function Categories({ business }: { business: BusinessSummary }) {
     <section className="business-card catalogue-panel">
       <div className="catalogue-filters">
         <label>Search categories<input maxLength={100} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
-        <label>Status<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
+        <label>Status<Select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
           <option value="true">Active</option><option value="false">Archived</option><option value="all">All statuses</option>
-        </select></label>
+        </Select></label>
       </div>
       <ResourceNotice {...categories} />
       {!!categories.response?.data.length && <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table">

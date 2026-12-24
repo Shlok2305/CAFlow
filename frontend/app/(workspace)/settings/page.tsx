@@ -6,11 +6,10 @@ import { type BusinessProfile, type BusinessSummary, useBusiness } from "@/compo
 import api from "@/lib/api";
 import { GstSettings } from "@/components/business/compliance/GstSettings";
 import type { GstProfile } from "@/components/business/compliance/gst";
-import AccountSecurity from "@/components/AccountSecurity";
 import TeamManagement from "@/components/business/TeamManagement";
 import ActivityLog from "@/components/business/ActivityLog";
 import { SectionHeading } from "@/components/business/catalogue/client";
-import { Building2, FileClock, KeyRound, ReceiptText, UsersRound } from "lucide-react";
+import { Building2, FileClock, ReceiptText, UsersRound } from "lucide-react";
 
 type Details = BusinessProfile & BusinessSummary & GstProfile;
 
@@ -52,17 +51,15 @@ function BusinessSettings({ id }: { id: string }) {
 export default function Settings() {
   const { active } = useBusiness();
   return <>
-    <SectionHeading title="Business settings" description={`Manage your workspace, team and account security${active ? ` for ${active.name}` : ""}.`} />
+    <SectionHeading title="Business settings" description={`Manage the business profile, GST registration and team${active ? ` for ${active.name}` : ""}.`} />
     <nav className="settings-nav" aria-label="Settings sections">
       <a href="#profile"><Building2 size={16} aria-hidden="true" /> Business profile</a>
       {active && active.role !== "EMPLOYEE" && <a href="#gst"><ReceiptText size={16} aria-hidden="true" /> GST registration</a>}
       {(active?.role === "OWNER" || active?.role === "ADMIN") && <a href="#team"><UsersRound size={16} aria-hidden="true" /> Team</a>}
       {(active?.role === "OWNER" || active?.role === "ADMIN") && <a href="#activity"><FileClock size={16} aria-hidden="true" /> Activity</a>}
-      <a href="#security"><KeyRound size={16} aria-hidden="true" /> Account security</a>
     </nav>
     {active && <BusinessSettings key={active.id} id={active.id} />}
     {active && (active.role === "OWNER" || active.role === "ADMIN") && <div id="team"><TeamManagement key={active.id} id={active.id} role={active.role} /></div>}
     {active && (active.role === "OWNER" || active.role === "ADMIN") && <div id="activity"><ActivityLog key={`activity-${active.id}`} businessId={active.id} /></div>}
-    <div id="security"><AccountSecurity /></div>
   </>;
 }

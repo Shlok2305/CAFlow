@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
@@ -54,9 +55,9 @@ export function ComplianceTasks({ business }: { business: BusinessSummary }) {
     {editing && <form onSubmit={submit} key={task?.id ?? "new"} className="catalogue-inline-form" aria-busy={pending}>
       <fieldset className="business-fields" disabled={pending}>
         <label>Task title<input name="title" required maxLength={150} defaultValue={task?.title} /></label>
-        {!onlyReview && <label>Task type<select name="kind" defaultValue={task?.kind ?? "REVIEW"}>
+        {!onlyReview && <label>Task type<Select name="kind" defaultValue={task?.kind ?? "REVIEW"}>
           <option value="REVIEW">Review</option><option value="REMINDER">Manual reminder</option>
-        </select></label>}
+        </Select></label>}
         <label>Tax period<input name="taxPeriod" required placeholder="YYYY-MM or YYYY-QN" pattern="[0-9]{4}-(0[1-9]|1[0-2]|Q[1-4])" defaultValue={task?.taxPeriod} /></label>
         <label>Due date<input name="dueDate" required type="date" defaultValue={task?.dueDate} /></label>
         <label className="field-wide">Description<textarea name="description" required maxLength={2000} rows={2} defaultValue={task?.description} /></label>

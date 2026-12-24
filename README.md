@@ -4,6 +4,8 @@ CAFlow is a multi-tenant finance and GST compliance-support application for Indi
 
 Use Node.js 24 and PostgreSQL 18 for local development. Install each application's dependencies from its own directory. Follow the [backend setup](backend/README.md) and [frontend setup](frontend/README.md). From the repository root, run `npm run dev` to start both applications. The frontend and backend retain separate package configurations; their individual `npm run dev` commands also work.
 
+Start with the [CAFlow master guide](docs/MASTER-GUIDE.md) for the project map, business rules, local setup, and a reusable AI handoff.
+
 See [architecture](docs/ARCHITECTURE.md), [milestones](docs/ROADMAP.md), and [open tasks](docs/TASKS.md).
 
 ## Local demo

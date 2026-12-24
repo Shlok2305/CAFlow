@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -47,7 +48,7 @@ function PartyPicker({ business, kind, value, label, change }: {
     <label>Find a {party.toLowerCase()}<input maxLength={100} value={search} onChange={event => {
       setSearch(event.target.value); setPage(1);
     }} /></label>
-    <div><label htmlFor={selectId}>{party}</label><select id={selectId} name={kind === "purchases" ? "supplierId" : "customerId"} value={value}
+    <div><label htmlFor={selectId}>{party}</label><Select id={selectId} name={kind === "purchases" ? "supplierId" : "customerId"} value={value}
       required={kind === "purchases"} onChange={event => {
         const contact = contacts.find(item => item.id === event.target.value);
         change(event.target.value, contact?.name ?? "", contact?.gstNumber ?? "");
@@ -55,7 +56,7 @@ function PartyPicker({ business, kind, value, label, change }: {
       <option value="">{kind === "purchases" ? "Choose a supplier" : "Walk-in customer"}</option>
       {value && !contacts.some(contact => contact.id === value) && <option value={value}>{label}</option>}
       {contacts.map(contact => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
-    </select></div>
+    </Select></div>
     <ResourceNotice {...resource} />
     {resource.response?.data.length === 0 && <p className="hint">No matching {contactKind}. <Link className="text-link" href={`/${contactKind}`}>Manage {contactKind}</Link></p>}
     {(resource.response?.pagination?.totalPages ?? 0) > 1 && <Pager pagination={resource.response?.pagination} change={setPage} />}
@@ -88,7 +89,7 @@ function LineFieldsBody({ business, kind, line, index, update, remove, gstMode, 
         <label>Find a product or SKU<input maxLength={100} value={search} onChange={event => {
           setSearch(event.target.value); setPage(1);
         }} /></label>
-        <div><label htmlFor={selectId}>Variant</label><select id={selectId} name="variantId" required value={line.variantId} onChange={event => {
+        <div><label htmlFor={selectId}>Variant</label><Select id={selectId} name="variantId" required value={line.variantId} onChange={event => {
           const chosen = options.find(option => option.id === event.target.value);
           update({
             variantId: event.target.value,
@@ -101,7 +102,7 @@ function LineFieldsBody({ business, kind, line, index, update, remove, gstMode, 
           {line.variantId && !options.some(option => option.id === line.variantId) &&
             <option value={line.variantId}>{line.variantLabel}</option>}
           {options.map(option => <option key={option.id} value={option.id}>{label(option)}</option>)}
-        </select></div>
+        </Select></div>
         <ResourceNotice {...variants} />
         {variants.response?.data.length === 0 && <p className="hint">No matching active variants.</p>}
         {(variants.response?.pagination?.totalPages ?? 0) > 1 && <Pager pagination={variants.response?.pagination} change={setPage} />}
@@ -246,12 +247,12 @@ export function DocumentForm({ business, kind, existing, onSaved }: {
             <label>Document number<input name="number" maxLength={80} defaultValue={existing?.number ?? ""}
               placeholder="Assigned automatically" /></label>
             <label className="field-wide">Notes<textarea name="notes" rows={3} maxLength={2000} defaultValue={existing?.notes ?? ""} /></label>
-            <label>Tax calculation<select value={gstMode ? "gst" : "manual"} onChange={event => setGstMode(event.target.value === "gst")}>
+            <label>Tax calculation<Select value={gstMode ? "gst" : "manual"} onChange={event => setGstMode(event.target.value === "gst")}>
               <option value="manual">Internal / manually recorded tax</option>
               {(canCalculate || gstMode) && <option value="gst">Domestic goods GST</option>}
-            </select></label>
+            </Select></label>
             {gstMode && <>
-              <label>Place of supply<select required value={placeOfSupplyStateCode} onChange={event => setPlace(event.target.value)}><StateOptions /></select></label>
+              <label>Place of supply<Select required value={placeOfSupplyStateCode} onChange={event => setPlace(event.target.value)}><StateOptions /></Select></label>
               {kind === "purchases" ? <label>Supplier GSTIN<input required minLength={15} maxLength={15}
                 value={supplierGstin} onChange={event => setSupplier(event.target.value)} /></label>
                 : <label>Recipient GSTIN <span>Optional</span><input maxLength={15} value={recipientGstin}

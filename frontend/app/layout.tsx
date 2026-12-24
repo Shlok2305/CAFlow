@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { Geist, Geist_Mono } from "next/font/google";
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 import "./globals.css";
 import "./design.css";
 import { AuthProvider } from "@/components/AuthProvider";
@@ -16,7 +19,7 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className={`${geist.variable} ${mono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col"><ThemeInitializer/><AuthProvider>{children}</AuthProvider></body>
     </html>
   );

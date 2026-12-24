@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import { useState, type FormEvent } from "react";
 import api from "@/lib/api";
@@ -103,9 +104,9 @@ export function Contacts({ business, kind }: { business: BusinessSummary; kind: 
     <section className="business-card catalogue-panel">
       <div className="catalogue-filters">
         <label>Search {kind}<input maxLength={100} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>
-        <label>Status<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
+        <label>Status<Select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
           <option value="true">Active</option><option value="false">Archived</option><option value="all">All</option>
-        </select></label>
+        </Select></label>
       </div>
       <ResourceNotice {...resource} />
       {resource.response?.data.length === 0 && <p className="catalogue-empty">No {kind} match these filters.</p>}

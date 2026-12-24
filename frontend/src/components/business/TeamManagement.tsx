@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
@@ -52,17 +53,17 @@ export default function TeamManagement({ id, role }: { id: string; role: Busines
       {members.length ? <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>
         {members.map(member => <tr key={member.id}><td>{member.user.name}</td><td>{member.user.email}</td><td><Badge tone={member.role === "OWNER" ? "success" : "neutral"}>{roleLabels[member.role]}</Badge></td><td>
           {manageable(member.role) && member.user.id !== (state.status === "authenticated" ? state.user.id : "") ? <>
-            <select aria-label={`Role for ${member.user.name}`} value={member.role} disabled={busy} onChange={event => {
+            <Select aria-label={`Role for ${member.user.name}`} value={member.role} disabled={busy} onChange={event => {
               const nextRole = event.target.value as BusinessRole;
               setConfirmation({ title: `Change ${member.user.name} to ${roleLabels[nextRole]}?`, action: () => api.patch(`${base}/members/${member.id}`, { role: nextRole }), success: "Role updated." });
-            }}><option value="EMPLOYEE">Employee</option><option value="ACCOUNTANT">Accountant</option>{role === "OWNER" && <option value="ADMIN">Admin</option>}</select>
+            }}><option value="EMPLOYEE">Employee</option><option value="ACCOUNTANT">Accountant</option>{role === "OWNER" && <option value="ADMIN">Admin</option>}</Select>
             <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmation({ title: `Remove ${member.user.name} from this business?`, action: () => api.delete(`${base}/members/${member.id}`), success: "Member removed." })}>Remove</button>
           </> : "—"}
         </td></tr>)}
       </tbody></table></div> : <p>No members yet.</p>}
       <h3>Invite a member</h3>
       <form onSubmit={invite} aria-busy={busy}><label>Email<input name="email" type="email" required maxLength={255}/></label>
-        <label>Role<select name="role" defaultValue="EMPLOYEE"><option value="EMPLOYEE">Employee</option><option value="ACCOUNTANT">Accountant</option>{role === "OWNER" && <option value="ADMIN">Admin</option>}</select></label>
+        <label>Role<Select name="role" defaultValue="EMPLOYEE"><option value="EMPLOYEE">Employee</option><option value="ACCOUNTANT">Accountant</option>{role === "OWNER" && <option value="ADMIN">Admin</option>}</Select></label>
         <button className="primary" disabled={busy}>Send invitation</button></form>
       <h3>Pending invitations</h3>
       {invitations.length ? <div className="catalogue-scroll" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="catalogue-table"><thead><tr><th>Email</th><th>Role</th><th>Expires</th><th>Actions</th></tr></thead><tbody>

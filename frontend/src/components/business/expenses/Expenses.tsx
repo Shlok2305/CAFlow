@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
@@ -103,15 +104,15 @@ export function Expenses({ business }: { business: BusinessSummary }) {
       <div className="catalogue-subheading"><h2>{current ? "Edit expense" : "New expense"}</h2></div>
       <fieldset disabled={pending} className="business-fields">
         <label>Title<input name="title" required maxLength={150} defaultValue={current?.title} /></label>
-        <label>Category<select name="category" defaultValue={current?.category ?? "OTHER"}>
+        <label>Category<Select name="category" defaultValue={current?.category ?? "OTHER"}>
           {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
+        </Select></label>
         <label>Amount (INR)<input name="amount" required inputMode="decimal"
           pattern="[0-9]{1,16}(\.[0-9]{1,2})?" title="Enter an amount with up to two decimal places" defaultValue={current?.amount} /></label>
         <label>Expense date<input name="date" type="date" required defaultValue={current?.date ?? localDate()} /></label>
-        <label>Payment method<select name="paymentMethod" defaultValue={current?.paymentMethod ?? "CASH"}>
+        <label>Payment method<Select name="paymentMethod" defaultValue={current?.paymentMethod ?? "CASH"}>
           {Object.entries(methods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
+        </Select></label>
         <label className="field-wide">Notes <span>Optional</span><textarea name="notes" rows={3} maxLength={2000} defaultValue={current?.notes ?? ""} /></label>
       </fieldset>
       <div className="business-actions">

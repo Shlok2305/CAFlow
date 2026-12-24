@@ -1,10 +1,33 @@
 import Link from "next/link";
 import Brand from "@/components/Brand";
-import { ArrowRight, Boxes, ChartNoAxesCombined, FileText, ShieldCheck } from "lucide-react";
-export default function Home(){
-  return <main className="site-shell landing-shell"><header className="topbar"><Brand/><nav aria-label="Public navigation"><Link className="landing-nav-link" href="/status">System status</Link><Link className="secondary" href="/login">Log in</Link></nav></header>
-    <section className="hero"><div className="hero-content"><p className="eyebrow">For Indian retail and clothing businesses</p><h1>Keep your shop<br/>and books in step</h1><p className="hero-copy">Record products, stock and invoices in one workspace. See what each posted transaction changes, then review the numbers with your team.</p>
-      <div className="actions"><Link className="primary" href="/register">Create your workspace <ArrowRight size={18} aria-hidden="true"/></Link><Link className="text-link" href="/login">Log in instead</Link></div><p className="hero-note"><ShieldCheck size={16} aria-hidden="true"/> Access stays scoped to each business</p></div>
-      <div className="landing-visual" aria-hidden="true"><div className="visual-top"><span className="visual-mark"><Boxes size={20}/></span><span>How CAFlow keeps records connected</span></div><div className="visual-body"><h2>From a sale to a clearer picture</h2><div className="visual-flow"><div><span>01</span><FileText size={20}/><strong>Post an invoice</strong><small>Keep the sale and its line items together</small></div><div><span>02</span><Boxes size={20}/><strong>Update stock</strong><small>Record the quantity movement</small></div><div><span>03</span><ChartNoAxesCombined size={20}/><strong>Review reports</strong><small>See the activity in your business period</small></div></div><div className="visual-footer"><span>One transaction, connected records</span><ArrowRight size={18}/></div></div></div>
-    </section><section className="landing-features" aria-label="CAFlow capabilities"><div><span>01</span><strong>One connected workspace</strong><p>Catalogue, stock and transactions stay together.</p></div><div><span>02</span><strong>Practical financial context</strong><p>Reports use your recorded business data.</p></div><div><span>03</span><strong>Built for teams</strong><p>Invite colleagues with business-specific roles.</p></div></section><footer><span>© CAFlow</span><span>Business management, with a clearer view.</span></footer></main>;
+
+const modules = [
+  ["01", "Stock on hand.", "Products, sizes, colours and every stock movement. Know what is available before the next sale.", "/products", "Inventory"],
+  ["02", "Every sale recorded.", "Purchases, invoices and partial payments, with outstanding balances kept alongside each record.", "/sales", "Transactions"],
+  ["03", "The numbers behind it.", "Revenue, costs and expenses for the period you choose. See where historical costing needs review.", "/reports", "Reports"],
+];
+const questions = [
+  ["Can I manage more than one business?", "Yes. Switch between your businesses while keeping their records and team permissions separate."],
+  ["Do I need a GST number?", "No. Unregistered retail and clothing businesses can use CAFlow without a GSTIN."],
+  ["Does CAFlow file GST returns?", "No. Registers and preparation summaries support professional review; they are not official filing-ready returns."],
+  ["What can the AI assistant do?", "Authorized owners, administrators and accountants can ask read-only questions about their recorded business data. Availability depends on the configured provider and its privacy restrictions."],
+];
+export default function Home() {
+  return <main className="editorial-home">
+    <header className="editorial-header"><Brand/><nav aria-label="Public navigation"><a href="#product">The workspace</a><a href="#questions">Questions</a><Link href="/login">Log in</Link></nav></header>
+    <section className="editorial-hero">
+      <p className="editorial-caption">CAFlow / For independent Indian businesses</p>
+      <h1>Mind the shop.<br/><span>Know the numbers.</span></h1>
+      <div className="editorial-hero-bottom"><div className="editorial-intro"><p>From your first product to the day’s last invoice. One place for stock, sales and the records that keep your business moving.</p><Link className="primary" href="/register">Create your workspace</Link><a className="editorial-text-link" href="#product">See how it works</a></div>
+        <div className="editorial-receipt" aria-label="Illustration of connected business records"><div className="receipt-top"><strong>CAFlow</strong><span>THE DAILY RECORD</span></div><p>Every detail.<br/>Accounted for.</p><dl><div><dt>On the shelf</dt><dd>Inventory</dd></div><div><dt>Across the counter</dt><dd>Sales</dd></div><div><dt>In the books</dt><dd>Reports</dd></div></dl><div className="receipt-bottom">Retail & clothing<span>One connected workspace</span></div></div>
+      </div>
+      <div className="editorial-footline"><span>Built around the working day.</span><span>Stock / Sales / Accounts</span></div>
+    </section>
+    <section id="product" className="editorial-products"><div className="editorial-section-head"><p className="editorial-caption">The workspace</p><h2>A place for<br/>the whole business.</h2></div>{modules.map(([number,title,copy,href,label])=><article className="editorial-module" key={number}><span className="editorial-index">{number}</span><h3>{title}</h3><div><p>{copy}</p><Link href={href}>Explore {label.toLowerCase()}</Link></div></article>)}</section>
+    <section className="editorial-stores"><p className="editorial-caption">Different shelves. Same clarity.</p><div><h2>From everyday goods<br/>to every size & colour.</h2><div className="editorial-store-columns"><article><h3>Retail</h3><p>A simple default variant, clear pricing and stock that follows your posted transactions.</p></article><article><h3>Clothing</h3><p>Size and colour combinations with individual SKUs, prices and quantities.</p></article></div></div></section>
+    <section className="editorial-ai"><div><p className="editorial-caption">Business intelligence</p><h2>Ask a question.<br/>Start with your records.</h2></div><div><p>The AI assistant helps authorized team members explore sales, inventory, balances and reporting limitations in plain language.</p><Link className="secondary" href="/assistant">Explore the AI assistant</Link><small>Read-only assistance. Provider availability and privacy restrictions apply.</small></div></section>
+    <section id="questions" className="editorial-questions"><div><p className="editorial-caption">Before you start</p><h2>A few details.</h2></div><div>{questions.map(([q,a])=><details key={q}><summary>{q}<span aria-hidden="true">+</span></summary><p>{a}</p></details>)}</div></section>
+    <section className="editorial-close"><p className="editorial-caption">Your next working day</p><h2>Keep the business.<br/>Lose the loose ends.</h2><Link className="primary" href="/register">Get started with CAFlow</Link></section>
+    <footer className="editorial-footer"><Brand/><span>For Indian retail & clothing businesses.</span><Link href="/status">System status</Link></footer>
+  </main>;
 }

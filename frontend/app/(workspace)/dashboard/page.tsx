@@ -7,28 +7,44 @@ import { TransactionSummary } from "@/components/business/transactions/Documents
 import { ExpenseTotal } from "@/components/business/expenses/Expenses";
 import { BalanceSummary } from "@/components/business/transactions/Payments";
 import { FinancialSummary } from "@/components/business/reports/FinancialSummary";
-import { ArrowUpRight, Boxes, FilePlus2, PackagePlus } from "lucide-react";
+import { Boxes, FilePlus2, PackagePlus } from "lucide-react";
 
 export default function Dashboard() {
   const { active } = useBusiness();
   if (!active) return null;
-  return <div className="dashboard-overview">
-    <div className="overview-header"><div><p className="eyebrow">{active.name}</p><h1>Business overview</h1><p className="business-lede">Stock, transactions and balances from recorded activity</p></div><div className="overview-header-actions"><Link className="secondary" href="/products"><Boxes size={17}/> Products</Link>{active.role !== "ACCOUNTANT" && <Link className="primary" href="/sales/new"><FilePlus2 size={17}/> New sale</Link>}</div></div>
-    <div className="overview-section-title"><h2>At a glance</h2><span>Recorded data</span></div>
-    <InventorySummary key={active.id} business={active} />
-    <TransactionSummary key={`transactions:${active.id}`} business={active} />
-    {active.role !== "EMPLOYEE" && <ExpenseTotal key={`expenses:${active.id}`} business={active} />}
-    <BalanceSummary key={`customers:${active.id}`} businessId={active.id} party="customer" />
-    {active.role !== "EMPLOYEE" &&
-      <BalanceSummary key={`suppliers:${active.id}`} businessId={active.id} party="supplier" />}
-    {active.role !== "EMPLOYEE" && <FinancialSummary key={`finance:${active.id}`} businessId={active.id} />}
-    <section className="business-card overview-empty quick-actions">
-      <div className="overview-section-title"><h2>Keep working</h2><span>Shortcuts</span></div>
-      <div className="business-actions">
-        {active.role !== "ACCOUNTANT" && <Link className="quick-action" href="/products/new"><PackagePlus size={19}/> Add product <ArrowUpRight size={16}/></Link>}
-        <Link className="quick-action" href="/inventory"><Boxes size={19}/> View inventory <ArrowUpRight size={16}/></Link>
-        <Link className="quick-action" href="/settings">Manage settings <ArrowUpRight size={16}/></Link>
+  const financialAccess = active.role !== "EMPLOYEE";
+  return <div className="dashboard-overview" key={active.id}>
+    <div className="overview-header">
+      <div><h1>Business overview</h1><p className="business-lede">Stock, sales, expenses, payments and outstanding balances.</p></div>
+      <div className="overview-header-actions">{active.role !== "ACCOUNTANT" && <Link className="primary" href="/sales/new"><FilePlus2 size={16}/> New sale</Link>}</div>
+    </div>
+    {financialAccess && <FinancialSummary businessId={active.id} />}
+    <div className="overview-workspace-grid">
+      <div className="overview-main-column">
+        <section className="overview-panel">
+          <div className="overview-panel-heading"><div><h2>Inventory at a glance</h2></div><Link href="/inventory" className="overview-panel-link">View inventory</Link></div>
+          <InventorySummary business={active} />
+          <div className="overview-panel-footer"><span>Current active catalogue</span><Link href="/inventory/low-stock">Review low stock </Link></div>
+        </section>
+        <section className="overview-panel">
+          <div className="overview-panel-heading"><div><h2>Transactions</h2></div><span className="overview-period">All time</span></div>
+          <div className="overview-transaction-grid"><TransactionSummary business={active}/>{financialAccess && <ExpenseTotal business={active}/>}</div>
+          <p className="overview-footnote">Posted document totals include recorded tax. Cancelled records are excluded.</p>
+        </section>
       </div>
-    </section>
+      <div className="overview-side-column">
+        <section className="overview-panel overview-balances">
+          <div className="overview-panel-heading"><div><h2>Payments and balances</h2></div></div>
+          <BalanceSummary businessId={active.id} party="customer"/>
+          {financialAccess && <BalanceSummary businessId={active.id} party="supplier"/>}
+          <p className="overview-footnote">Unsettled amounts, not your bank or cash balance.</p>
+        </section>
+        <section className="overview-panel overview-shortcuts">
+          <div className="overview-panel-heading"><h2>Your next action</h2></div>
+          {active.role !== "ACCOUNTANT" && <Link href="/products/new"><PackagePlus size={18}/><span><strong>Add a product</strong><small>Grow your catalogue</small></span></Link>}
+          <Link href="/inventory"><Boxes size={18}/><span><strong>Check inventory</strong><small>Quantities and movements</small></span></Link>
+        </section>
+      </div>
+    </div>
   </div>;
 }

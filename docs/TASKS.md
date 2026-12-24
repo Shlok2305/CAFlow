@@ -35,3 +35,35 @@ The fixes and original affected versions were:
 - Frontend: Next.js and `eslint-config-next` advanced from 16.4.3 to 16.4.6. This clears the seven recorded Next.js advisories affecting releases through 16.4.4: GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj, GHSA-vvgp-ww4w-46vf, GHSA-7qx7-33qx-rqx2 and GHSA-f3mh-rxg3-f5g2.
 - Frontend ESLint pulled vulnerable `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m); its override now installs patched 7.1.2. The backend retains the same override for Prisma tooling.
 - Fixed the development-only path eslint-config-next → typescript-eslint 8.72.1 → typescript-estree → minimatch 10.2.6 (GHSA-g3hv-75wg-m249, affected versions 7.0.0 through 11.0.0). Updating typescript-eslint within its existing range to 8.74.0 removed the related entries from the full audit.
+
+- UI refresh: monochrome shared theme, Geist typography, expanded responsive homepage and reusable keyboard-operated dropdowns implemented. Frontend typecheck, lint, build and focused browser checks completed; full authenticated module walkthrough remains outside this visual pass.
+
+- [x] Sidebar workspace dropdown and Add business, bottom account settings/logout menu, quiet theme-only desktop header, mobile drawer dropdown support, and homepage layout refinement. Frontend typecheck, lint and build passed; focused synthetic browser navigation checks passed.
+
+- [x] Compact functional-page grids, cards, tables, filters and forms; consistent input/button styling and accessible mobile sizing. Verified frontend typecheck, lint/build and representative responsive browser layouts.
+
+- [x] Overview hierarchy: featured financial summary, inventory ledger, transaction totals, balances and action rail; preserved role visibility and existing data sources.
+
+- [x] Refined overview density following visual feedback: equal summary cells, smaller typography, tighter panels and compact shortcuts.
+
+- [x] Removed diagonal arrow decorations and applied grey-led light/dark theme surfaces, preserving navigation and semantic status colours.
+
+- [x] Standardized field-panel grids, text inputs and custom dropdowns across shared workspace/auth/dialog styles; verified alignment, both themes and responsive layouts.
+
+- [x] Highlighted authorized AI entry points in sidebar and overview; switched light mode to an off-white base. Verified desktop/mobile layout and employee visibility.
+
+- [x] Applied Neo-Swiss grid alignment and visible dividers to shared filters, tables, financial summaries, overview and homepage capability panels.
+
+- [x] Refined desktop sidebar and mobile drawer to the supplied text-led menu reference; retained AI discovery, business selection and account actions.
+
+- [x] Flush square sidebar with desktop icon-only collapse/expand and accessible navigation labels; verified desktop and mobile controls.
+
+- [x] Applied the latest minimal typography-led sidebar reference while retaining desktop collapse and mobile navigation.
+
+- [x] Added themed accessible labels for collapsed sidebar controls and navigation icons.
+
+- [x] PeakDrip-inspired editorial homepage and authenticated logo destination; verified frontend checks, responsive rendering and signed-in navigation.
+
+- [x] Simplified overview summary header and replaced sidebar toggle icons with close/menu states.
+
+- [x] Removed decorative horizontal divider lines across workspace and homepage; verified computed border widths in browser.

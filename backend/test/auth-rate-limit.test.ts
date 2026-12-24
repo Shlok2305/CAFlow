@@ -58,6 +58,7 @@ async function createFixture(t: TestContext, registrationWindowMs?: number) {
   app.use(authPath, createAuthRouter({
     authenticate: (_req, _res, next) => next(),
     me: (_req, res) => res.sendStatus(501),
+    updateProfile: (_req, res) => res.sendStatus(501),
     logout: (_req, res) => res.sendStatus(501),
     resendVerification: (_req, res) => res.sendStatus(501),
     forgotPassword: (_req, res) => res.json({ success: true }),

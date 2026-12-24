@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isAxiosError } from "axios";
@@ -79,7 +80,7 @@ export function useResource<T, Meta = object>(path: string | null) {
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [path, key]);
   const current = result?.key === key ? result : undefined;
-  return { ...current, pending: !!path && !current, reload: () => setVersion(count => count + 1) };
+  return { response: current?.response, error: current?.error, pending: !!path && !current, reload: () => setVersion(count => count + 1) };
 }
 
 export function Tenant({ children }: { children: (business: BusinessSummary) => ReactNode }) {
@@ -134,7 +135,7 @@ export function CategoryPicker({ business, selected, change, initial, forFilter 
   const available = categories.response?.data ?? [];
   const current = remembered?.id === selected ? remembered : undefined;
   return <div className="category-picker">
-    <label>Category<select name="categoryId" value={selected} onChange={event => {
+    <label>Category<Select name="categoryId" value={selected} onChange={event => {
       const id = event.target.value;
       setRemembered(available.find(category => category.id === id) ?? current);
       change(id);
@@ -143,7 +144,7 @@ export function CategoryPicker({ business, selected, change, initial, forFilter 
       {current && !available.some(category => category.id === current.id) &&
         <option value={current.id}>{current.name}</option>}
       {available.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-    </select></label>
+    </Select></label>
     <details>
       <summary>Find a category</summary>
       <label>Filter category options<input maxLength={100} value={search} onChange={event => {

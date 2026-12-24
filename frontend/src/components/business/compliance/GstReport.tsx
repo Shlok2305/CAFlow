@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import Link from "next/link";
 import api from "@/lib/api";
@@ -165,9 +166,9 @@ export function GstReport({ business }: { business: BusinessSummary }) {
             : "Add the GST profile in settings before recording structured GST."}</p>}
       <form onSubmit={apply}>
         <div className="catalogue-filters">
-          <label>Filter by<select value={mode} onChange={event => setMode(event.target.value)}>
+          <label>Filter by<Select value={mode} onChange={event => setMode(event.target.value)}>
             <option value="range">Date range</option><option value="period">Tax period</option>
-          </select></label>
+          </Select></label>
           {mode === "range" ? <>
             <label>From<input name="from" type="date" required defaultValue={filters.from ?? getPreset("month").from} /></label>
             <label>To<input name="to" type="date" required defaultValue={filters.to ?? getPreset("month").to} /></label>

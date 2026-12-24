@@ -50,6 +50,18 @@ async function launch(cwd, args, port, env, path) {
   throw Error("Test service unavailable: " + port);
 }
 
+async function chooseOption(page, trigger, name) {
+  await trigger.locator("..").locator("option").filter({ hasText: name }).waitFor({ state: "attached" });
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  await trigger.waitFor({ state: "visible" });
+  await page.getByRole("option", { name, exact: true }).click();
+}
+
+function businessSwitcher(page) {
+  return page.getByRole("combobox", { name: "Switch business" });
+}
+
 async function createCatalogueFixture(page) {
   await page.goto(origin + "/products/new");
   await page.getByLabel("Product name", { exact: true }).fill("Canvas Tote");
@@ -70,11 +82,8 @@ async function createCatalogueFixture(page) {
 async function checkCatalogue(page, screenshots) {
   await createCatalogueFixture(page);
   await page.goto(origin + "/inventory/adjust");
-  const variant = page.locator('select[name="variant"]');
-  const option = variant.locator("option").filter({ hasText: "TOTE-01" });
-  await option.waitFor({ state: "attached" });
-  await variant.selectOption(await option.getAttribute("value"));
-  await page.locator('select[name="type"]').selectOption("ADJUSTMENT");
+  await chooseOption(page, page.locator('.custom-select:has(select[name="variant"]) button'), /^TOTE-01/);
+  await chooseOption(page, page.locator('.custom-select:has(select[name="type"]) button'), "Adjustment");
   await page.locator('input[name="quantity"]').fill("3");
   await page.getByLabel("Reason", { exact: true }).fill("Browser fixture stock receipt");
   const [recorded] = await Promise.all([
@@ -98,12 +107,12 @@ async function checkCatalogue(page, screenshots) {
   const [otherInventory] = await Promise.all([
     page.waitForResponse(response =>
       response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/inventory")),
-    page.getByLabel("Switch business").selectOption({ label: "Clothing Studio" }),
+    chooseOption(page, businessSwitcher(page), "Clothing Studio"),
   ]);
   assert.equal(otherInventory.status(), 200);
   assert.deepEqual((await otherInventory.json()).data, []);
   await stockRow.waitFor({ state: "hidden" });
-  await page.getByLabel("Switch business").selectOption({ label: "Corner Retail" });
+  await chooseOption(page, businessSwitcher(page), "Corner Retail");
   await stockRow.waitFor();
   await page.setViewportSize({width:390,height:850});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -129,11 +138,10 @@ async function checkTransactions(page, screenshots) {
 
   const createDraft = async (kind, quantity, price) => {
     await page.goto(origin + "/" + kind + "/new");
-    if (kind === "purchases") await page.locator('select[name="supplierId"]:visible').selectOption({ label: "Fixture Supplier" });
-    const variants = page.locator('select[name="variantId"]:visible');
-    const option = variants.locator("option").filter({ hasText: "TOTE-01" });
-    await option.waitFor({ state: "attached" });
-    await variants.selectOption(await option.getAttribute("value"));
+    if (kind === "purchases") {
+      await chooseOption(page, page.locator('.custom-select:has(select[name="supplierId"]) button'), "Fixture Supplier");
+    }
+    await chooseOption(page, page.getByRole("combobox", { name: "Variant", exact: true }), /^TOTE-01/);
     await page.getByLabel(/^Quantity/).fill(quantity);
     await page.getByLabel(/^Unit price/).fill(price);
     const draft = await write("/" + kind, "Save draft", 201);
@@ -177,7 +185,7 @@ async function checkTransactions(page, screenshots) {
   const [otherPurchases] = await Promise.all([
     page.waitForResponse(response =>
       response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/purchases")),
-    page.getByLabel("Switch business").selectOption({ label: "Clothing Studio" }),
+    chooseOption(page, businessSwitcher(page), "Clothing Studio"),
   ]);
   assert.equal(otherPurchases.status(), 200);
   assert.deepEqual((await otherPurchases.json()).data, []);
@@ -256,45 +264,47 @@ try {
   await page.getByRole("heading", { name: "Set up your business" }).waitFor();
   const createBusiness = async (businessName, type) => {
     await page.getByLabel("Business name").fill(businessName);
-    await page.getByLabel("Business type").selectOption(type);
+    await chooseOption(page, page.locator('.custom-select:has(select[name="businessType"]) button'), type === "RETAIL" ? "Retail" : "Clothing");
     await page.getByRole("button", { name: "Create business" }).click();
     await page.waitForURL("**/dashboard");
-    await page.locator(".overview-header .eyebrow").getByText(businessName, {exact:true}).waitFor();
+    await businessSwitcher(page).getByText(businessName, { exact: true }).waitFor();
   };
   await createBusiness("Corner Retail", "RETAIL");
   await page.getByRole("link", { name: "Add business" }).click();
   await createBusiness("Clothing Studio", "CLOTHING");
-  const switcher = page.getByLabel("Switch business");
-  await switcher.selectOption({ label: "Corner Retail" });
-  await page.locator(".overview-header .eyebrow").getByText("Corner Retail", {exact:true}).waitFor();
+  const switcher = businessSwitcher(page);
+  await chooseOption(page, switcher, "Corner Retail");
+  await businessSwitcher(page).getByText("Corner Retail", { exact: true }).waitFor();
   if (transactionsOnly) {
     await checkTransactions(page, screenshots);
   } else if (catalogueOnly) {
     await checkCatalogue(page, screenshots);
   } else {
-    await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+    await page.locator("aside .profile-trigger").click();
+    await page.getByRole("link", { name: "Business settings", exact: true }).click();
     await page.getByRole("heading", { name: "Business settings", exact: true }).waitFor();
     await page.locator('input[name="name"]:visible').fill("Corner Market");
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByText("Business profile saved.").waitFor();
     await page.getByRole("link", { name: "Overview", exact: true }).click();
-    await page.locator(".overview-header .eyebrow").getByText("Corner Market", {exact:true}).waitFor();
-    await page.getByRole("button", { name: "Hide navigation" }).click();
-    await page.getByRole("button", { name: "Show navigation" }).click();
+    await businessSwitcher(page).getByText("Corner Market", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
     await page.setViewportSize({width:390,height:850});
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog").getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("dialog").locator(".profile-trigger").click();
+    await page.getByRole("dialog").getByRole("link", { name: "Business settings" }).click();
     await page.getByRole("heading", { name: "Business settings" }).waitFor();
     await page.setViewportSize({width:1280,height:850});
     await page.getByRole("link", { name: "Overview", exact: true }).click();
     await page.waitForURL("**/dashboard");
     await page.getByText(name,{exact:false}).first().waitFor();
-    await switcher.selectOption({ label: "Clothing Studio" });
+    await chooseOption(page, switcher, "Clothing Studio");
     await page.reload();
-    await page.locator(".overview-header .eyebrow").getByText("Clothing Studio", {exact:true}).waitFor();
+    await businessSwitcher(page).getByText("Clothing Studio", { exact: true }).waitFor();
     await page.evaluate(() => localStorage.setItem("caflow-selected-business", crypto.randomUUID()));
     await page.reload();
-    await page.locator(".overview-header .eyebrow").getByText("Corner Market", {exact:true}).waitFor();
+    await businessSwitcher(page).getByText("Corner Market", { exact: true }).waitFor();
     let release;
     const pending = new Promise(resolve => { release = resolve; });
     const meRoute = "**/api/v1/auth/me";
@@ -309,22 +319,23 @@ try {
     assert.equal(new URL(page.url()).pathname,"/dashboard");
     await page.unroute(meRoute);
     await page.getByRole("button",{name:"Try again"}).click();
-    await page.locator(".profile-trigger").click();
+    await page.locator(".profile-trigger:visible").click();
     await page.getByRole("button",{name:"Log out"}).waitFor();
     const cookie=(await page.context().cookies()).find(c=>c.name==="token");
     assert.ok(cookie?.httpOnly && !cookie.secure && cookie.sameSite==="Lax" &&
       cookie.domain==="localhost" && cookie.path==="/");
     assert.ok(await page.evaluate(() => ![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>/eyJ[\w-]+\.[\w-]+\./.test(v))));
-    await page.locator(".profile-trigger").click();
+    await page.locator(".profile-trigger:visible").click();
     for(const width of [1280,390]){
       await page.setViewportSize({width,height:850});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:screenshots+"/dashboard-"+width+".png"});
     }
-    await page.locator(".profile-trigger").click();
-    const profileBounds = await page.locator(".profile-popover").boundingBox();
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.locator(".profile-trigger:visible").click();
+    const profileBounds = await page.locator(".profile-popover:visible").boundingBox();
     assert.ok(profileBounds && profileBounds.x >= 0 && profileBounds.x + profileBounds.width <= 390);
-    await page.locator(".profile-trigger").click();
+    await page.locator(".profile-trigger:visible").click();
     for (const route of ["products", "reports", "assistant", "expenses", "settings"]) {
       await page.goto(`${origin}/${route}`);
       await page.getByRole("heading", {level:1}).first().waitFor();
@@ -332,7 +343,8 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route);
       await page.screenshot({path:`${screenshots}/${route}-390.png`});
     }
-    await page.locator(".profile-trigger").click();
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.locator(".profile-trigger:visible").click();
     await page.getByRole("button",{name:"Log out"}).click();
     await page.waitForURL("**/login**");
     assert.equal((await page.context().cookies(origin)).some(c=>c.name==="token"), false);

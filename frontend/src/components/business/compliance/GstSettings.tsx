@@ -1,4 +1,5 @@
 "use client";
+import Select from "@/components/ui/Select";
 
 import { useState, type FormEvent } from "react";
 import { requestError } from "../catalogue/client";
@@ -42,22 +43,22 @@ export function GstSettings({ profile, canEdit, save }: {
     <p className="business-lede">GSTIN checks cover format and state code. Confirm registration on the GST Portal.</p>
     <form onSubmit={submit} aria-busy={pending}>
       <fieldset className="business-fields" disabled={pending || !canEdit}>
-        <label>Registration status<select required value={status} onChange={event => setStatus(event.target.value)}>
+        <label>Registration status<Select required value={status} onChange={event => setStatus(event.target.value)}>
           <option value="">Choose registration status</option><option value="UNREGISTERED">Unregistered</option>
           <option value="REGISTERED">Registered</option>
-        </select></label>
+        </Select></label>
         <label>Legal business name<input name="gstLegalName" maxLength={150} required={registered} defaultValue={profile.gstLegalName ?? ""} /></label>
-        <label>State and state code<select name="gstStateCode" required={registered} defaultValue={profile.gstStateCode ?? ""}><StateOptions /></select></label>
+        <label>State and state code<Select name="gstStateCode" required={registered} defaultValue={profile.gstStateCode ?? ""}><StateOptions /></Select></label>
         {registered && <>
           <label>GSTIN<input name="gstNumber" minLength={15} maxLength={15} required autoCapitalize="characters" defaultValue={profile.gstNumber ?? ""} /></label>
-          <label>Registration scheme<select required value={scheme} onChange={event => setScheme(event.target.value)}>
+          <label>Registration scheme<Select required value={scheme} onChange={event => setScheme(event.target.value)}>
             <option value="">Choose a scheme</option><option value="REGULAR">Regular</option>
             <option value="COMPOSITION">Composition</option><option value="OTHER">Other</option>
-          </select></label>
-          <label>Filing frequency<select name="gstFilingFrequency" required defaultValue={profile.gstFilingFrequency ?? ""}>
+          </Select></label>
+          <label>Filing frequency<Select name="gstFilingFrequency" required defaultValue={profile.gstFilingFrequency ?? ""}>
             <option value="">Choose a frequency</option><option value="MONTHLY">Monthly</option>
             <option value="QUARTERLY">Quarterly</option><option value="OTHER">Other</option>
-          </select></label>
+          </Select></label>
         </>}
       </fieldset>
       {registered && scheme && scheme !== "REGULAR" && <p role="status" className="notice financial-warning">GST calculation is unavailable for this registration scheme.</p>}
